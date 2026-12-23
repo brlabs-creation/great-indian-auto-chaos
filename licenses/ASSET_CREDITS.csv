@@ -10,3 +10,7 @@ audio-all,synthesised at runtime,apps/web/src/game/audio/engine.ts,BR Labs,Origi
 font-baloo-2,@fontsource-variable/baloo-2,https://github.com/EkType/Baloo2,Ek Type,SIL OFL 1.1,Baloo 2 by Ek Type,yes,none,2026-12-23,pending human review,yes
 font-mukta,@fontsource/mukta,https://github.com/EkType/Mukta,Ek Type,SIL OFL 1.1,Mukta by Ek Type,yes,none,2026-12-23,pending human review,yes
 icons-lucide,lucide-react,https://lucide.dev,Lucide Contributors,ISC,Lucide icons,yes,none,2026-12-23,pending human review,yes
+image-event-sunset,public/assets/images/event-sunset.webp,screenshot of this game,BR Labs,Original work,none,yes,compressed to WebP,n/a,pending human review,yes
+icon-site,src/app/icon.svg,drawn for this project,BR Labs,Original work,none,yes,n/a,n/a,pending human review,yes
+font-baloo-2-card-600,src/server/fonts/baloo-2-latin-600-normal.woff,https://github.com/EkType/Baloo2,Ek Type,SIL OFL 1.1,Baloo 2 by Ek Type,yes,none,2026-12-23,pending human review,yes
+font-baloo-2-card-800,src/server/fonts/baloo-2-latin-800-normal.woff,https://github.com/EkType/Baloo2,Ek Type,SIL OFL 1.1,Baloo 2 by Ek Type,yes,none,2026-12-23,pending human review,yes

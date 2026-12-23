@@ -1,11 +1,15 @@
 import { ROLES } from "@auto-chaos/game-core";
 import Link from "next/link";
+import { LiveEvent } from "@/components/LiveEvent";
+import { PlayLink, TrackView } from "@/components/Track";
+import { Footer } from "@/components/site";
 import { JellyIcon } from "@/game/ui/JellyIcon";
 import { ROLE_COPY } from "@/game/ui/copy";
 
 export default function Home() {
   return (
     <main className="bg-cream">
+      <TrackView name="landing_view" props={{}} />
       <section className="relative flex min-h-svh flex-col overflow-hidden bg-[#8fd8f7] portrait:justify-end landscape:justify-center">
         <picture>
           <source media="(orientation: portrait)" srcSet="/assets/images/hero-tall.webp" />
@@ -15,13 +19,14 @@ export default function Home() {
           <div className="board p-5 short:p-4 lg:p-8">
             <h1 className="font-display text-[clamp(2.1rem,4.6vw,4.5rem)] leading-[0.95] font-extrabold text-balance text-pink-deep short:text-3xl">The Great Indian Auto Chaos</h1>
             <p className="mt-2 text-xl font-semibold short:mt-1 short:text-base lg:mt-4 lg:text-2xl">One auto. Four friends. Zero coordination.</p>
-            <Link href="/play" className="btn btn-main mt-4 w-full short:mt-3 short:min-h-12 lg:mt-6">
-              Play now
-            </Link>
+            <PlayLink entry="hero" className="btn btn-main mt-4 w-full short:mt-3 short:min-h-12 lg:mt-6">
+              Play with friends
+            </PlayLink>
             <p className="mt-3 text-center text-sm text-ink-soft short:mt-2">Free, in your browser. A run takes about 75 seconds.</p>
           </div>
         </div>
       </section>
+      <LiveEvent />
 
       <section className="mx-auto max-w-6xl px-5 py-14 lg:py-20">
         <h2 className="font-display text-4xl leading-none font-extrabold lg:text-5xl">Everyone gets one job</h2>
@@ -39,8 +44,23 @@ export default function Home() {
             </li>
           ))}
         </ul>
+        <Link href="/play?learn=1" className="btn btn-ink mt-9 w-full sm:w-auto">
+          Learn the controls
+        </Link>
       </section>
-      <footer className="bg-ink px-5 py-6 text-center text-sm text-white/85">A concept game by BR Labs, with original art. Not an official product of any brand.</footer>
+
+      <section className="bg-marigold">
+        <div className="mx-auto grid max-w-6xl items-center gap-x-12 gap-y-6 px-5 py-14 lg:grid-cols-[1.2fr_1fr] lg:py-20">
+          <div>
+            <h2 className="font-display text-4xl leading-none font-extrabold text-balance lg:text-5xl">Then send your score to another crew</h2>
+            <p className="mt-3 max-w-xl text-lg">After a run with all four of you, make a challenge link. The other crew gets the same road and the same rules, so there are no excuses.</p>
+          </div>
+          <PlayLink entry="challenge_section" className="btn btn-ink w-full">
+            Get your crew
+          </PlayLink>
+        </div>
+      </section>
+      <Footer />
     </main>
   );
 }

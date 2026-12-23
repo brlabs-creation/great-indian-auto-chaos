@@ -16,7 +16,7 @@ npm run build
 npm start
 ```
 
-This starts the website on port 3000 and the game server on port 2567. Open <http://localhost:3000>. For development, use `npm run dev`.
+This starts the website on port 3000 and the game server on port 2567. Local secrets and a small database (in `data`) are made for you. Open <http://localhost:3000>. For development, use `npm run dev`.
 
 To play on phones, connect them to the same Wi-Fi and open `http://<your computer's IP address>:3000`. If Windows asks, allow Node.js on private networks, because phones need both ports.
 
@@ -25,6 +25,8 @@ To play on phones, connect them to the same Wi-Fi and open `http://<your compute
 1. One person presses **Make a room** and shares the code or the invite link.
 2. Three friends join, everyone picks a different seat and presses **I am ready**.
 3. The host presses **Start the auto**.
+
+After a run with all four players, press **Challenge another crew** and send the link. The other crew plays the same road under the same rules, and has to score more.
 
 To try it on one computer, open four separate windows. Browser tabs in the background stop playing, and autopilot takes their seats.
 
@@ -41,6 +43,8 @@ Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Pho
 
 ## Useful addresses
 
+- `/admin` runs campaign events, QR codes and switches. Make a key with `npm run admin:key -- <name> publisher`.
+- `/campaign`, `/leaderboard` (off until an admin turns it on) and `/privacy`.
 - `/play?road=CHAOS` plays a fixed road. The same code always gives the same road.
 - `/play?dev=1` shows frame rate, draw calls, a seat ownership test and a Watch mode where autopilot plays.
 
@@ -52,6 +56,8 @@ Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Pho
 | `npm run test:e2e` | Plays the running game in Chrome: controls, layouts, failure screens, a full run |
 | `npm run test:crew` | Four separate browsers play one online run: seats, shared steering, reconnect, reload, results, again |
 | `npm run test:network` | No server, slow server, full or driving crew, host leaving, lost seat |
+| `npm run test:challenge` | Two crews: make a challenge, tie, win, walk out, expiry, old rules, cheating, admin and QR codes |
+| `npm run audit:assets` | Every shipped file has a credit, every package a known licence |
 | `npm run models` | Rebuilds the GLB models from source |
 
 ## Where things are
@@ -61,7 +67,8 @@ Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Pho
 - `apps/game-server`: the Colyseus server. It runs the match and decides the score.
 - `apps/web/src/game/online`: the browser's end of a room.
 - `apps/web/src/game/scene`: the 3D world. `ui`: screens and controls. `director.ts`: runs the round.
-- `docs`: [multiplayer and hosting](docs/MULTIPLAYER.md), [decisions](docs/DECISIONS.md), [design system](docs/DESIGN_SYSTEM.md), [plan](docs/IMPLEMENTATION_PLAN.md), [test report](docs/TEST_REPORT.md).
+- `apps/web/src/server`: database, challenges, campaign and admin. `supabase/migrations`: the tables.
+- `docs`: [going online](docs/OPERATIONS.md), [analytics](docs/ANALYTICS.md), [multiplayer and hosting](docs/MULTIPLAYER.md), [decisions](docs/DECISIONS.md), [design system](docs/DESIGN_SYSTEM.md), [plan](docs/IMPLEMENTATION_PLAN.md), [test report](docs/TEST_REPORT.md).
 - `licenses`: asset credits and third-party notices.
 
 A BR Labs concept with original placeholder art. It uses no NoKlu logos, packaging or campaign material.

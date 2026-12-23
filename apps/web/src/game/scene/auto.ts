@@ -1,5 +1,6 @@
 import { RULES, type Role, type SimEvent } from "@auto-chaos/game-core";
 import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, ConeGeometry, AdditiveBlending, ShaderMaterial, TorusGeometry, type Texture } from "three";
+import type { Look } from "@auto-chaos/shared";
 import type { ViewState } from "../session/session";
 import type { ModelLibrary } from "./assets";
 import { Jelly, type JellyShape, type Mood } from "./jelly";
@@ -134,6 +135,10 @@ export class AutoRig {
       this.rings.push(mesh);
       this.group.add(mesh);
     }
+  }
+
+  wear(looks: Partial<Record<Role, Look>>) {
+    for (const [role, jelly] of Object.entries(this.crew)) jelly.wear(looks[role as Role] ?? "none");
   }
 
   private addLettering() {

@@ -1,12 +1,13 @@
 "use client";
 
 import { ROLES, type Role } from "@auto-chaos/game-core";
-import { NET } from "@auto-chaos/shared";
-import { Check, Crown, Share2, X } from "lucide-react";
+import { CREW_NAME_MAX, NET } from "@auto-chaos/shared";
+import { Check, Crown, Pencil, Share2, X } from "lucide-react";
 import { useState } from "react";
 import { audio } from "../audio/engine";
 import { director } from "../director";
 import { online } from "../online/client";
+import { HowTo } from "./HowTo";
 import { me, useOnline, type CrewMember, type Room } from "../online/store";
 import { JellyIcon } from "./JellyIcon";
 import { PingChip, useSecondsLeft } from "./NetStatus";
@@ -37,6 +38,45 @@ function InviteButton({ code }: { code: string }) {
   );
 }
 
+/** The host names the crew. The name goes on challenge links, so everyone is told that. */
+function CrewName({ name, host }: { name: string; host: boolean }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  if (!host || draft === null)
+    return (
+      <div className="order-1 flex w-full min-w-0 items-center justify-between gap-2 short:order-none short:w-0 short:flex-1">
+        <p className="min-w-0 truncate font-display text-xl leading-tight font-bold short:text-lg">
+          <span className="sr-only">Crew name: </span>
+          {name}
+        </p>
+        {host && (
+          <button type="button" className="flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-2 text-sm font-semibold underline underline-offset-4" onClick={() => setDraft(name)}>
+            <Pencil aria-hidden="true" className="size-4" />
+            <span className="short:sr-only">Rename crew</span>
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <form
+      className="order-1 grid w-full gap-1"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (draft.trim() === name || !draft.trim() || (await online.ask("crew_name", { name: draft }))) setDraft(null);
+      }}
+    >
+      <label htmlFor="crew" className="text-sm font-semibold">
+        Crew name. Everyone who opens your challenge will see it.
+      </label>
+      <div className="flex gap-2">
+        <input id="crew" autoFocus value={draft} maxLength={CREW_NAME_MAX} autoComplete="off" onChange={(e) => setDraft(e.target.value)} className="min-h-12 w-full min-w-0 rounded-xl border-3 border-ink/20 bg-white px-3 text-lg font-semibold select-text focus:border-pink focus:outline-none" />
+        <button type="submit" className="btn btn-ink shrink-0">
+          Save
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function AwayLabel({ until }: { until: number }) {
   return <>Reconnecting, {useSecondsLeft(until, true)} s</>;
 }
@@ -58,7 +98,7 @@ function Seat({ role, who, mine, canFree }: { role: Role; who: CrewMember | unde
         className={`flex size-full items-center gap-3 rounded-2xl border-3 p-2.5 text-left transition-colors short:gap-2 short:p-1.5 ${mine ? "border-(--role) bg-white" : taken ? "border-transparent bg-ink/8" : "cursor-pointer border-dashed border-ink/30 bg-white/60 hover:bg-white"}`}
         style={{ "--role": copy.color } as React.CSSProperties}
       >
-        <JellyIcon role={role} className={`size-12 short:size-9 ${who ? "" : "opacity-55"}`} />
+        <JellyIcon role={role} look={who?.look} className={`size-12 short:size-9 ${who ? "" : "opacity-55"}`} />
         <span className="min-w-0 flex-1">
           <span className="block font-display text-lg leading-tight font-bold short:text-base">{copy.name}</span>
           <span className="block truncate text-sm leading-snug text-ink-soft short:text-xs">
@@ -96,18 +136,26 @@ function statusLine(room: Room, mine: CrewMember | undefined): string {
 export function Lobby({ room }: { room: Room }) {
   const actionError = useOnline((s) => s.actionError);
   const mine = me(room);
+  const [lesson, setLesson] = useState(false);
   const host = room.hostId === room.meId;
   const standing = room.crew.filter((p) => !p.role);
   return (
     <div className="safe absolute inset-0 flex items-end justify-center landscape:items-center landscape:justify-end lg:pr-12!">
       <section aria-label="Crew room" className="board anim-rise grid max-h-full w-full max-w-lg gap-3 overflow-y-auto p-5 landscape:w-[58%] short:gap-2 short:p-3">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div>
             <h1 className="text-sm leading-none font-semibold text-ink-soft">Room code</h1>
             <p className="font-display text-4xl leading-none font-extrabold tracking-[0.12em] text-pink-deep select-text short:text-3xl">{room.code}</p>
           </div>
+          <CrewName name={room.crewName} host={host} />
           <InviteButton code={room.code} />
         </div>
+
+        {room.challenge && (
+          <p className="rounded-xl bg-ink px-3 py-2 leading-snug font-semibold text-white short:py-1 short:text-sm">
+            Beat {room.challenge.crewName}: <span className="font-display text-lg font-extrabold text-marigold short:text-base">{room.challenge.score.toLocaleString("en-IN")}</span> points. Same road, same rules, all four seats.
+          </p>
+        )}
 
         <ul className="grid gap-2 short:grid-cols-2 short:gap-1.5" aria-label="Seats">
           {ROLES.map((role) => {
@@ -151,11 +199,15 @@ export function Lobby({ room }: { room: Room }) {
             <span className="truncate">{host ? "You are the host" : `Host: ${room.crew.find((p) => p.id === room.hostId)?.name ?? "nobody"}`}</span>
           </span>
           <PingChip />
+          <button type="button" className="min-h-11 shrink-0 cursor-pointer px-2 font-semibold whitespace-nowrap underline underline-offset-4" onClick={() => setLesson(true)}>
+            How to play
+          </button>
           <button type="button" className="min-h-11 cursor-pointer px-2 font-semibold underline underline-offset-4" onClick={() => director.leaveRoom()}>
             Leave
           </button>
         </div>
       </section>
+      {lesson && <HowTo first={mine?.role || "driver"} onClose={() => setLesson(false)} />}
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import { branchOffset, type Course, type Phase, type SimEvent } from "@auto-chaos/game-core";
+import { branchOffset, type Course, type Phase, type Role, type SimEvent } from "@auto-chaos/game-core";
+import type { Look } from "@auto-chaos/shared";
 import { Color, Group, Matrix4, Mesh, MeshBasicMaterial, CircleGeometry, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import type { GameSession } from "../session/session";
 import type { ModelLibrary } from "./assets";
@@ -66,6 +67,11 @@ export class GameWorld {
     this.flying = new Pool(models.parts("pickup"), 24, { shadow: false });
     this.blob = new Mesh(new CircleGeometry(1, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: "#241547", transparent: true, opacity: 0.28, depthWrite: false }));
     this.group.add(this.road.group, this.decor.group, this.hazards.group, this.auto.group, this.flying.group, this.blob, this.particles.blobs.mesh, this.particles.planks.mesh);
+  }
+
+  /** What each crew member wears. */
+  wear(looks: Partial<Record<Role, Look>>) {
+    this.auto.wear(looks);
   }
 
   /** The soft disc under the auto stands in for a real shadow on low-end devices. */

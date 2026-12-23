@@ -209,7 +209,27 @@ function jellies() {
     .add(tube([[0, 0.2, 0], [0.03, 0.32, 0], [0.11, 0.4, 0.02]], 0.014, 10), C.leafDark)
     .add(ball(0.08, 10), C.leaf, { at: [0.17, 0.4, 0.02], scale: [1, 0.25, 0.55], rot: [0, 0, 0.3] });
   const pickup = new Model("pickup").add(lathe([[0.001, -0.3], [0.2, -0.24], [0.27, -0.06], [0.2, 0.12], [0.07, 0.32], [0.001, 0.42]], 18), "#ffffff", { surface: "gloss" });
-  return [body("pudding", pudding), body("drop", drop), body("cube", cube), body("bean", bean), body("star", starG), eye, pupil, smile, gasp, cherry, pickup];
+  // Things a guest can wear. The origin sits on top of the head, or between the eyes for the shades.
+  const marigold = new Model("look_marigold");
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    marigold.add(lump(0.075, 1), i % 2 ? C.orange : C.marigold, { at: [Math.cos(a) * 0.2, 0.03, Math.sin(a) * 0.2], flat: true });
+  }
+  const cap = new Model("look_cap")
+    .add(new THREE.SphereGeometry(0.23, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), C.pinkDeep, { scale: [1, 0.85, 1] })
+    .add(cyl(0.2, 0.2, 0.035, 20), C.marigold, { at: [0, 0.02, 0.2], scale: [0.95, 1, 1] })
+    .add(ball(0.035, 8), C.marigold, { at: [0, 0.2, 0] });
+  const shades = new Model("look_shades")
+    .pair(box(0.2, 0.13, 0.04, 0.02), "#17102b", { at: [0.13, 0, 0], surface: "gloss" })
+    .add(box(0.1, 0.03, 0.04, 0.01), C.marigold, { at: [0, 0.03, 0] });
+  const bow = new Model("look_bow")
+    .pair(ball(0.13, 12), C.pink, { at: [0.13, 0.08, 0], scale: [1, 0.8, 0.5], rot: [0, 0, 0.3] })
+    .add(ball(0.06, 10), C.marigold, { at: [0, 0.07, 0.03] });
+  const party = new Model("look_party")
+    .add(new THREE.ConeGeometry(0.17, 0.42, 18), C.teal, { at: [0, 0.18, 0] })
+    .add(new THREE.TorusGeometry(0.165, 0.025, 8, 20), C.marigold, { at: [0, -0.01, 0], rot: [Math.PI / 2, 0, 0] })
+    .add(lump(0.07, 1), C.pink, { at: [0, 0.41, 0], flat: true });
+  return [marigold, cap, shades, bow, party, body("pudding", pudding), body("drop", drop), body("cube", cube), body("bean", bean), body("star", starG), eye, pupil, smile, gasp, cherry, pickup];
 }
 
 /* ---------- hazards ---------- */

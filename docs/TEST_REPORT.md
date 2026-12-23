@@ -1,5 +1,21 @@
 # Test report
 
+## Slice 3: challenges, campaign and admin, 24 December 2026
+
+Production build on the development laptop, installed Chrome, website connected to a real Postgres 19 beta.
+
+| Check | Result |
+| --- | --- |
+| Unit and room tests (`npm test`) | 128 of 128 pass |
+| Two crews and a third that walks out (`npm run test:challenge`) | Pass: tie, win, walk-out, expiry, old rules, cheating, admin, QR codes, off switch, take-down |
+| Losing a challenge, replayed delivery, assisted runs | Pass in the unit and room tests, not in the browser |
+| Practice, four browsers, network trouble | 8 of 8, pass, 4 of 4 |
+| Licence audit (`npm run audit:assets`) | All shipped files credited, 233 packages with known licences |
+
+**Found and fixed:** the lobby did not fit on a 667 × 375 phone, the event picture was cropped on phones, the share buttons opened below the visible part, and the "Copy link" button had no name for screen readers.
+
+**Not tested:** real phones, iPhone Safari, Supabase itself, and the native share sheet.
+
 ## Slice 2: online play, 24 December 2026
 
 Production build of the website and the bundled game server on the development laptop. Installed Chrome, headless.

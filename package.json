@@ -10,8 +10,10 @@
     "node": ">=22.9"
   },
   "scripts": {
+    "predev": "node tools/setup.mjs",
     "dev": "concurrently -k -n web,game \"npm run dev -w @auto-chaos/web\" \"npm run dev -w @auto-chaos/game-server\"",
     "build": "npm run build -w @auto-chaos/game-server && npm run build -w @auto-chaos/web",
+    "prestart": "node tools/setup.mjs",
     "start": "concurrently -k -n web,game \"npm run start -w @auto-chaos/web\" \"npm run start -w @auto-chaos/game-server\"",
     "models": "node tools/build-models.mjs",
     "lint": "eslint .",
@@ -20,9 +22,14 @@
     "test:e2e": "node tools/e2e.mjs",
     "test:crew": "node tools/crew.mjs",
     "test:network": "node tools/network.mjs",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run build"
+    "test:challenge": "node tools/challenge.mjs",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build",
+    "db:migrate": "node --env-file-if-exists=apps/web/.env.local tools/db-migrate.mjs",
+    "admin:key": "node tools/admin-key.mjs",
+    "audit:assets": "node tools/asset-audit.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
@@ -39,5 +46,10 @@
     "tailwindcss": "^4.3.5",
     "typescript": "5.9",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@pm2/io": {
+      "semver": "^7.8.6"
+    }
   }
 }

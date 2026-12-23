@@ -1,4 +1,5 @@
 import { Color, Group, Mesh, MeshStandardMaterial, Vector2 } from "three";
+import type { Look } from "@auto-chaos/shared";
 import { SURFACES, type ModelLibrary } from "./assets";
 import { Spring } from "./spring";
 
@@ -39,6 +40,9 @@ function jellyMaterial(color: string) {
   return { material, uniforms };
 }
 
+/** Where a hat sits on each body. */
+const TOP: Record<JellyShape, number> = { pudding: 0.7, drop: 0.6, cube: 0.64, bean: 0.71, star: 0.8 };
+
 export class Jelly {
   readonly group = new Group();
   private readonly body = new Group();
@@ -56,8 +60,10 @@ export class Jelly {
   private time: number;
   private nextBlink: number;
   private shock = 0;
+  private worn: Look = "none";
+  private extra: Group | null = null;
 
-  constructor(models: ModelLibrary, shape: JellyShape, color: string, phase = 0) {
+  constructor(private readonly models: ModelLibrary, private readonly shape: JellyShape, color: string, phase = 0) {
     this.time = phase * 1.7;
     this.nextBlink = 1.5 + phase;
     this.at = FACE[shape];
@@ -89,6 +95,21 @@ export class Jelly {
       this.body.add(this.topping);
     }
     this.group.add(this.body);
+  }
+
+  wear(look: Look) {
+    if (look === this.worn) return;
+    this.worn = look;
+    this.extra?.removeFromParent();
+    this.extra = look === "none" ? null : this.models.group(`look_${look}`);
+    if (!this.extra) return;
+    if (look === "shades") {
+      this.extra.position.z = 0.075;
+      this.face.add(this.extra);
+    } else {
+      this.extra.position.y = TOP[this.shape];
+      this.body.add(this.extra);
+    }
   }
 
   /** Positive squashes the body flat, negative stretches it tall. */
@@ -123,6 +144,8 @@ export class Jelly {
     const { y, z } = this.at;
     this.face.position.set(bendX * y * y, y, z + bendZ * y * y);
     this.topping?.position.set(bendX * 0.44, 0.64, bendZ * 0.44);
+
+    if (this.extra && this.worn !== "shades") this.extra.position.set(bendX * TOP[this.shape] ** 2, TOP[this.shape], bendZ * TOP[this.shape] ** 2);
 
     const mood: Mood = this.shock > 0 ? "shocked" : (motion.mood ?? "calm");
     this.smile.visible = mood === "calm";

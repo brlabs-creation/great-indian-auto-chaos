@@ -1,0 +1,310 @@
+/**
+ * The whole challenge loop in four separate browsers: play, make a challenge, open the link, play it again, compare, share.
+ * Also tries to cheat, and checks the admin console, QR codes and the campaign switch.
+ *
+ * Start the game first, then run `npm run test:challenge`. BASE_URL picks the address, SHOTS a folder for pictures.
+ * ADMIN_KEY (a publisher's key for a local test server) turns on the admin part. INTERNAL_SECRET turns on the old-rules check,
+ * and DATABASE_URL (a test database) the expiry check.
+ */
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright";
+import postgres from "postgres";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const { SHOTS, ADMIN_KEY, INTERNAL_SECRET, DATABASE_URL } = process.env;
+if (!/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(BASE)) throw new Error("This test makes events and challenges, so it only runs against this computer.");
+if (SHOTS) await mkdir(SHOTS, { recursive: true });
+
+const RULES = "slice-1";
+const ROLES = ["Driver", "Navigator", "Jelly Master", "Chaos Manager"];
+const VIEWS = [{ viewport: { width: 1280, height: 720 } }, { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true }, { viewport: { width: 1024, height: 768 } }];
+const problems = [];
+const started = Date.now();
+const say = (text) => console.log(`${((Date.now() - started) / 1000).toFixed(1).padStart(5)} s  ${text}`);
+const num = (text) => Number(text.replace(/\D/g, ""));
+const each = (list, run) => Promise.all(list.map(run));
+const shot = (page, name, fullPage = false) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage });
+
+const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist"] });
+async function person(view = VIEWS[0]) {
+  const context = await browser.newContext(view);
+  await context.addInitScript(() => localStorage.setItem("auto-chaos:settings", JSON.stringify({ quality: "low", muted: true })));
+  const page = await context.newPage();
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => m.type() === "error" && !page.expectErrors && problems.push(m.text()));
+  return page;
+}
+
+/** Four people get into a room and drive. `play` may press things during the run. */
+async function run(pages, crew, open, play, leaveEarly = false) {
+  const [host, ...friends] = pages;
+  await open(host);
+  await host.getByLabel("Your name").fill(crew);
+  await host.getByRole("radio", { name: "Party hat" }).check({ force: true });
+  await host.getByRole("button", { name: "Make a room" }).click();
+  await host.getByRole("region", { name: "Crew room" }).waitFor({ timeout: 20000 });
+  const code = /room=([A-Z0-9]{6})/.exec(host.url())[1];
+  await each(friends, async (p, i) => {
+    await p.goto(`${BASE}/play?room=${code}`);
+    await p.getByLabel("Your name").fill(`Friend ${i + 1}`);
+    await p.getByRole("button", { name: "Join", exact: true }).click();
+    await p.getByRole("region", { name: "Crew room" }).waitFor({ timeout: 20000 });
+  });
+  await host.getByRole("button", { name: "Rename crew" }).click();
+  await host.getByLabel(/^Crew name/).fill("chutiya gang");
+  host.expectErrors = true;
+  await host.getByRole("button", { name: "Save" }).click();
+  await host.getByText("Pick a kinder name").waitFor();
+  host.expectErrors = false;
+  await host.getByLabel(/^Crew name/).fill(crew);
+  await host.getByRole("button", { name: "Save" }).click();
+  await each(pages, (p) => p.getByText(new RegExp(`^(Crew name: )?${crew}$`)).first().waitFor());
+  await drive(pages, play, leaveEarly);
+  return code;
+}
+async function drive(pages, play, leaveEarly = false) {
+  // After "Go again" everyone keeps their seat and is ready at once.
+  for (const [i, p] of pages.entries()) {
+    await p.getByRole("region", { name: "Crew room" }).waitFor();
+    if (!(await p.getByRole("button", { name: new RegExp(`^${ROLES[i]}.*\\(you\\)`) }).count())) await p.getByRole("button", { name: new RegExp(`^${ROLES[i]}`) }).click();
+  }
+  await each(pages, async (p) => {
+    const ready = p.getByRole("button", { name: "I am ready" });
+    if (await ready.count()) await ready.click();
+  });
+  await pages[0].getByText("All set. Start when you like.").waitFor();
+  await pages[0].getByRole("button", { name: "Start the auto" }).click();
+  await each(pages, (p) => p.getByRole("group", { name: /controls/ }).first().waitFor({ timeout: 15000 }));
+  if (leaveEarly) return pages[0].waitForTimeout(4500);
+  const stop = play?.(pages);
+  await each(pages, (p) => p.getByRole("dialog", { name: "Results" }).waitFor({ timeout: 110000 }));
+  stop?.();
+}
+const score = async (p) => num(await p.getByRole("dialog").getByText(/^Score/).first().locator("..").textContent());
+
+/** Keeps the jelly upright and grabs drops, so the score differs from a crew that does nothing. */
+const tryHard = (pages) => {
+  let on = true;
+  const loop = async () => {
+    while (on) {
+      await pages[3].keyboard.press("Digit3").catch(() => {});
+      await pages[3].keyboard.press("Space").catch(() => {});
+      await pages[2].keyboard.press("ArrowUp").catch(() => {});
+      await pages[0].keyboard.press("ArrowDown", { delay: 300 }).catch(() => {});
+      await pages[0].waitForTimeout(1200);
+    }
+  };
+  void loop();
+  return () => (on = false);
+};
+
+const signed = async (path, body) => {
+  const text = JSON.stringify(body);
+  const time = String(Date.now());
+  return fetch(BASE + path, { method: "POST", body: text, headers: { "x-chaos-time": time, "x-chaos-signature": createHmac("sha256", INTERNAL_SECRET).update(`POST\n${path}\n${time}\n${text}`).digest("base64url") } });
+};
+
+async function challengeLoop() {
+  const pages = await each(VIEWS, person);
+  const [host] = pages;
+  await run(pages, "Chai Crew", (p) => p.goto(`${BASE}/play`));
+  let first = await score(host);
+  // Nobody touches anything, so some roads end without a point. Those cannot become a challenge.
+  for (let i = 0; first === 0 && i < 5; i++) {
+    await host.getByRole("button", { name: "Challenge another crew" }).click();
+    host.expectErrors = true;
+    await host.getByText("You need some points").waitFor();
+    await each(pages, (p) => p.getByRole("button", { name: "Go again" }).click());
+    await drive(pages);
+    first = await score(host);
+  }
+  host.expectErrors = false;
+  assert.ok(first > 0);
+  assert.equal(new Set(await each(pages, score)).size, 1);
+  await pages[1].getByRole("button", { name: "Challenge another crew" }).click();
+  await each(pages, (p) => p.getByRole("region", { name: "Your challenge" }).waitFor({ timeout: 10000 }));
+  const link = `http://${(await host.getByRole("region", { name: "Your challenge" }).locator("p").first().textContent()).trim()}`;
+  assert.match(link, /\/c\/[A-Za-z0-9_-]{22}$/);
+  await host.waitForFunction(() => document.querySelector("section[aria-label='Your challenge'] img")?.naturalWidth === 1200, null, { timeout: 10000 });
+  await host.waitForTimeout(700);
+  await each(pages, (p, i) => shot(p, `result-first-${i}`));
+  await host.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await host.getByRole("button", { name: "Copy link" }).click();
+  await host.getByRole("button", { name: "Link copied" }).waitFor();
+  assert.equal(await host.evaluate(() => navigator.clipboard.readText()), link);
+  const [saved] = await Promise.all([host.waitForEvent("download"), host.getByRole("link", { name: "Save card" }).click()]);
+  if (SHOTS) await saved.saveAs(`${SHOTS}/card.png`);
+  say(`first crew scored ${first} and made a challenge`);
+
+  // ---- Another crew opens the link ----
+  const rivals = await each(VIEWS, person);
+  const [rival] = rivals;
+  const viaLink = async (p) => {
+    await p.goto(link);
+    await p.getByRole("heading", { name: "Can your crew beat Chai Crew?" }).waitFor();
+    assert.ok((await p.locator("main").textContent()).includes(first.toLocaleString("en-IN")));
+    await shot(p, "challenge-page", true);
+    await p.getByRole("link", { name: "Beat this crew" }).click();
+    await p.getByRole("heading", { name: "Beat Chai Crew" }).waitFor({ timeout: 40000 });
+    await shot(p, "challenge-menu");
+  };
+  // At the same time a third crew takes the challenge on, but closes the game halfway.
+  const walkers = await each(VIEWS, person);
+  const walkedOut = run(walkers, "Early Leavers", (p) => p.goto(link).then(() => p.getByRole("link", { name: "Beat this crew" }).click()), null, true).then(() => each(walkers, (p) => p.context().close()));
+  walkedOut.catch(() => {});
+  await run(rivals, "Rival Riders", viaLink);
+  // The same road with nobody touching anything is the same run, so this must be a tie.
+  assert.equal(await score(rival), first);
+  await each(rivals, (p) => p.locator("[data-outcome=tied]").waitFor({ timeout: 10000 }));
+  await shot(rival, "result-tied");
+  say("the same run again is a tie, and does not beat them");
+
+  await each(rivals, (p) => p.getByRole("button", { name: "Go again" }).click());
+  await rival.getByText(/^Beat Chai Crew/).waitFor();
+  await shot(rivals[1], "challenge-lobby-phone");
+  await drive(rivals, (p) => {
+    setTimeout(() => void shot(p[0], "challenge-hud"), 5000);
+    return tryHard(p);
+  });
+  const second = await score(rival);
+  const wanted = second > first ? "won" : second < first ? "lost" : "tied";
+  await each(rivals, (p) => p.locator(`[data-outcome=${wanted}]`).waitFor({ timeout: 10000 }));
+  await shot(rival, `result-${wanted}`);
+  await shot(rivals[2], `result-${wanted}-phone`);
+  say(`second try scored ${second}: ${wanted}`);
+  await rival.getByRole("button", { name: "Challenge another crew" }).click();
+  await rival.getByRole("region", { name: "Your challenge" }).waitFor({ timeout: 10000 });
+  const back = `http://${(await rival.getByRole("region", { name: "Your challenge" }).locator("p").first().textContent()).trim()}`;
+  assert.notEqual(back, link);
+  await host.goto(link);
+  await host.getByRole("heading", { name: "2 runs so far" }).waitFor();
+  await host.goto(back);
+  await host.getByRole("heading", { name: "Can your crew beat Rival Riders?" }).waitFor();
+  say("the rivals sent a challenge back");
+
+  await walkedOut;
+  await host.waitForTimeout(3000);
+  await host.goto(link);
+  await host.getByRole("heading", { name: "2 runs so far" }).waitFor();
+  say("a run the crew walked out of is not counted");
+  return { link, host };
+}
+
+async function cheating() {
+  const page = await person();
+  page.expectErrors = true;
+  await page.goto(BASE);
+  const post = (path, body) => page.evaluate(async ([p, b]) => (await fetch(p, { method: "POST", body: JSON.stringify(b) })).status, [path, body]);
+  assert.equal(await post("/api/internal/matches", { record: { result: { score: 999999 } }, attempt: null }), 401);
+  assert.equal(await post("/api/internal/challenges", { matchId: randomUUID(), crewName: "Cheats" }), 401);
+  assert.equal(await post("/api/internal/events", []), 401);
+  assert.equal(await post("/api/events", { name: "challenge_completed", props: { challenge_id: "A".repeat(22), outcome: "won", score_delta: 9 } }), 400);
+  assert.equal(await post("/api/events", { name: "landing_view", props: { nickname: "Asha" } }), 400);
+  await page.goto(`${BASE}/play?challenge=${"A".repeat(22)}`);
+  await page.getByRole("heading", { name: "No challenge here" }).waitFor();
+  if (INTERNAL_SECRET) {
+    const old = { matchId: randomUUID(), roomIdHash: "0123456789ab", rulesetVersion: "older-rules", mapId: "highway-fields", seed: "OLD001", startedAt: Date.now() - 60000, endedAt: Date.now(), crew: ROLES.map((role) => ({ role, autopilotTicks: 0 })), result: { score: 1234, durationMs: 60000, reason: "time_up", stability: 50, stats: { majorHits: 0, minorHits: 0 } } };
+    assert.equal((await signed("/api/internal/matches", { record: old, attempt: null })).status, 200);
+    const made = await (await signed("/api/internal/challenges", { matchId: old.matchId, crewName: "Old Timers" })).json();
+    await page.goto(`${BASE}/play?challenge=${made.id}`);
+    await page.getByText("The game has been updated since").waitFor();
+    assert.equal(await page.getByRole("link", { name: "Beat this crew" }).count(), 0);
+    if (DATABASE_URL) {
+      const sql = postgres(DATABASE_URL, { max: 1, prepare: false });
+      await sql`update challenges set ruleset_version = ${RULES}, created_at = now() - interval '9 days', expires_at = now() - interval '2 days' where id = ${made.id}`;
+      await sql.end();
+      await page.goto(`${BASE}/play?challenge=${made.id}`);
+      await page.getByText("This challenge ended on").waitFor();
+      assert.equal(await page.getByRole("link", { name: "Beat this crew" }).count(), 0);
+      await shot(page, "challenge-expired", true);
+      say("an expired challenge cannot be started");
+    }
+  }
+  say("a browser cannot send a score, a win or a made-up event, and old rules are refused");
+}
+
+async function campaign() {
+  const slug = `test-${Date.now().toString(36)}`;
+  const title = `Sunset ${slug}`;
+  const admin = await person();
+  const guest = await person({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  admin.expectErrors = guest.expectErrors = true;
+  await admin.goto(`${BASE}/admin`);
+  await admin.getByLabel("Your admin key").fill("wrong");
+  await admin.getByRole("button", { name: "Sign in" }).click();
+  await admin.getByText("That key is not right.").waitFor();
+  await admin.getByLabel("Your admin key").fill(ADMIN_KEY);
+  await admin.getByRole("button", { name: "Sign in" }).click();
+  await admin.getByRole("link", { name: "New event" }).click();
+  await admin.getByLabel("Title").fill(title);
+  await admin.getByLabel("Address name").fill(slug);
+  await admin.getByLabel("Text", { exact: true }).fill("Drive into the sunset.");
+  await admin.getByLabel("Place").fill("Secret City");
+  await admin.getByLabel("Sky").selectOption("sunset");
+  const at = (h) => new Date(Date.now() + (h + 5.5) * 3600000).toISOString().slice(0, 16);
+  await admin.getByLabel("Starts (India time)").fill(at(2));
+  await admin.getByLabel("Ends (India time)").fill(at(1));
+  await admin.getByRole("button", { name: "Save as draft" }).click();
+  await admin.getByText("The end must be after the start.").waitFor();
+  await admin.getByLabel("Starts (India time)").fill(at(-1));
+  await admin.getByRole("button", { name: "Save as draft" }).click();
+  await admin.getByText("Saved. Draft.").waitFor();
+  await guest.goto(`${BASE}/campaign`);
+  assert.equal(await guest.getByText(title).count(), 0, "a draft is public");
+  const link = (await admin.getByText(/\/q\//).textContent()).trim();
+  await admin.getByRole("button", { name: "Publish" }).click();
+  await admin.getByText("Saved. Published.").waitFor();
+  await shot(admin, "admin-event", true);
+  await guest.goto(`${BASE}/campaign`);
+  await guest.getByRole("article").filter({ hasText: title }).first().getByText("Demo content").waitFor();
+  assert.equal(await guest.getByText("Secret City").count(), 0, "an unapproved place is public");
+  await guest.goto(`${link}x`);
+  await guest.getByText("That code does not work.").waitFor();
+  await guest.goto(link);
+  await guest.getByText("You have unlocked the sunset road.").waitFor();
+  await shot(guest, "campaign-phone", true);
+  await admin.goto(`${BASE}/admin`);
+  await admin.getByRole("button", { name: "Turn campaign pages off" }).click();
+  await admin.getByRole("button", { name: "Turn campaign pages on" }).waitFor();
+  await guest.goto(`${BASE}/campaign`);
+  await guest.getByRole("heading", { name: "Nothing on the road right now" }).waitFor();
+  await admin.getByRole("button", { name: "Turn campaign pages on" }).click();
+  await admin.getByRole("button", { name: "Turn campaign pages off" }).waitFor();
+  await shot(admin, "admin", true);
+  await guest.goto(`${BASE}/play?event=${slug}`);
+  await guest.getByRole("button", { name: "Make a room" }).waitFor({ timeout: 40000 });
+  await guest.waitForTimeout(500);
+  await shot(guest, "sunset-menu-phone");
+  await admin.getByRole("link", { name: new RegExp(title) }).first().click();
+  await admin.getByRole("button", { name: "Unpublish now" }).click();
+  await admin.getByText("Unpublished.", { exact: false }).waitFor();
+  say("admin: checks, draft, publish, demo label, QR code, off switch and unpublish all work");
+  return admin;
+}
+
+try {
+  const parts = await Promise.allSettled([challengeLoop(), cheating(), ADMIN_KEY ? campaign() : null]);
+  const failed = parts.filter((p) => p.status === "rejected").map((p) => p.reason.stack);
+  if (failed.length) throw Object.assign(new Error("failed"), { stack: failed.join("\n") });
+  const [{ link, host }, , admin] = parts.map((p) => p.value);
+  if (admin) {
+    await admin.goto(`${BASE}/admin`);
+    const id = link.split("/").at(-1);
+    await admin.getByRole("row").filter({ has: admin.locator(`a[href="/c/${id}"]`) }).getByRole("button", { name: "Take down" }).click();
+    await admin.getByRole("row").filter({ has: admin.locator(`a[href="/c/${id}"]`) }).getByText("cancelled").waitFor();
+    host.expectErrors = true;
+    await host.goto(link);
+    await host.getByRole("heading", { name: "No challenge here" }).waitFor();
+    say("a challenge taken down by an admin is gone for everyone");
+  }
+} catch (error) {
+  problems.push(error.stack);
+  if (SHOTS) for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: `${SHOTS}/failed-${i}.png` }).catch(() => {});
+}
+await browser.close();
+if (problems.length) {
+  console.log("PROBLEMS\n" + [...new Set(problems)].join("\n"));
+  process.exitCode = 1;
+} else say("all checks passed");

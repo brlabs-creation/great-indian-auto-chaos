@@ -1,23 +1,31 @@
 "use client";
 
-import { Environment, Lightformer } from "@react-three/drei";
+import { Environment as Surroundings, Lightformer } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { ROLES, type Role } from "@auto-chaos/game-core";
+import type { Environment, Look } from "@auto-chaos/shared";
 import { Suspense, lazy, useEffect, useMemo, useRef } from "react";
 import { BackSide, Color, NeutralToneMapping, PCFShadowMap, type DirectionalLight, type Mesh, type PerspectiveCamera } from "three";
 import { director } from "../director";
+import { useOnline } from "../online/store";
 import { useGame } from "../store";
 import { useModelLibrary } from "./assets";
 import { GameWorld } from "./world";
 
 const Effects = lazy(() => import("./Effects"));
 
-const HAZE = "#ffe9c9";
 const SUN = [26, 38, 16] as const;
 
+/** Colours only. The road and the rules are the same in both. */
+const PALETTE: Record<Environment, { top: string; mid: string; haze: string; sun: string; sunPower: number; ground: string; air: string; glow: string }> = {
+  day: { top: "#2f9bea", mid: "#8fd8f7", haze: "#ffe9c9", sun: "#ffeecb", sunPower: 2.35, ground: "#d9a964", air: "#c4e6ff", glow: "#a9d8f5" },
+  sunset: { top: "#4b3f9e", mid: "#f58a7a", haze: "#ffd0a0", sun: "#ffd2a1", sunPower: 2.35, ground: "#c99a7a", air: "#dcc6f2", glow: "#d9b7d8" },
+};
+
 /** Sky dome, sun disc and far hills. It travels with the camera, so it never gets closer. */
-function Sky() {
+function Sky({ colors }: { colors: (typeof PALETTE)[Environment] }) {
   const ref = useRef<Mesh>(null);
-  const uniforms = useMemo(() => ({ uTop: { value: new Color("#2f9bea") }, uMid: { value: new Color("#8fd8f7") }, uHaze: { value: new Color(HAZE) } }), []);
+  const uniforms = useMemo(() => ({ uTop: { value: new Color(colors.top) }, uMid: { value: new Color(colors.mid) }, uHaze: { value: new Color(colors.haze) } }), [colors]);
   useFrame(({ camera }) => ref.current?.position.copy(camera.position));
   return (
     <mesh ref={ref} scale={400} renderOrder={-10} frustumCulled={false}>
@@ -61,6 +69,14 @@ function World() {
   const live = useRef<GameWorld | null>(null);
   const frames = useRef(0);
   const { scene } = useThree();
+  const colors = PALETTE[useGame((s) => s.environment)];
+  const room = useOnline((s) => s.room);
+  const mode = useGame((s) => s.mode);
+  const myLook = useGame((s) => s.look);
+  const looks = useRef<Partial<Record<Role, Look>>>({});
+  useEffect(() => {
+    looks.current = room ? Object.fromEntries(room.crew.map((p) => [p.role, p.look])) : mode === "all" ? Object.fromEntries(ROLES.map((r) => [r, myLook])) : { [mode]: myLook };
+  }, [room, mode, myLook]);
 
   useEffect(() => {
     const session = director.session;
@@ -80,6 +96,7 @@ function World() {
     const world = live.current;
     if (!world || !director.session) return;
     world.setRealShadows(tier === "high");
+    world.wear(looks.current);
     const { phase, calm } = useGame.getState();
     const paused = phase === "paused";
     world.update(paused ? 0 : Math.min(delta, 0.1), { session: director.session, events, phase, calm, camera: camera as PerspectiveCamera });
@@ -93,7 +110,7 @@ function World() {
   });
 
   return (
-    <directionalLight ref={sun} intensity={2.35} color="#ffeecb" castShadow={tier === "high"} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
+    <directionalLight ref={sun} intensity={colors.sunPower} color={colors.sun} castShadow={tier === "high"} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
       <orthographicCamera attach="shadow-camera" args={[-24, 24, 30, -30, 4, 110]} />
     </directionalLight>
   );
@@ -129,6 +146,7 @@ function FrameMonitor() {
 export default function GameCanvas() {
   const tier = useGame((s) => s.tier);
   const high = tier === "high";
+  const colors = PALETTE[useGame((s) => s.environment)];
   return (
     <Canvas
       className="!absolute inset-0"
@@ -149,16 +167,16 @@ export default function GameCanvas() {
         el.addEventListener("webglcontextrestored", () => director.recovered());
       }}
     >
-      <color attach="background" args={[HAZE]} />
-      <fog attach="fog" args={[HAZE, 95, 245]} />
-      <hemisphereLight args={["#c4e6ff", "#d9a964", 0.75]} />
-      <Sky />
-      <Environment resolution={64} frames={1}>
-        <color attach="background" args={["#a9d8f5"]} />
+      <color attach="background" args={[colors.haze]} />
+      <fog attach="fog" args={[colors.haze, 95, 245]} />
+      <hemisphereLight args={[colors.air, colors.ground, 0.75]} />
+      <Sky colors={colors} />
+      <Surroundings resolution={64} frames={1}>
+        <color attach="background" args={[colors.glow]} />
         <Lightformer intensity={3} color="#fff4dd" position={[4, 5, 3]} scale={[4, 3, 1]} />
         <Lightformer intensity={1.4} color="#ffffff" position={[-5, 3, 2]} scale={[2, 5, 1]} />
         <Lightformer intensity={0.8} color="#e8b777" position={[0, -4, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
-      </Environment>
+      </Surroundings>
       <Suspense fallback={null}>
         <World />
       </Suspense>

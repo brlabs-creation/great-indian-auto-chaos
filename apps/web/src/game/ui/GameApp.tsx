@@ -2,14 +2,16 @@
 
 import dynamic from "next/dynamic";
 import { Component, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { Environment } from "@auto-chaos/shared";
 import { director } from "../director";
+import { identity } from "../identity";
 import { useOnline } from "../online/store";
 import { useGame } from "../store";
 import { ControlPads } from "./ControlPads";
 import { DevPanel } from "./DevPanel";
 import { Hud } from "./Hud";
 import { Lobby } from "./Lobby";
-import { CrewMenu } from "./CrewMenu";
+import { CrewMenu, type Entry } from "./CrewMenu";
 import { Connecting, LostScreen, Reconnecting } from "./NetStatus";
 import { Countdown, FaultScreen, Loading, PauseMenu, Results, RotatePrompt } from "./Overlays";
 import { RoleSelect } from "./RoleSelect";
@@ -52,7 +54,7 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-export function GameApp({ road, invite, dev }: { road: string | null; invite: string | null; dev: boolean }) {
+export function GameApp({ road, dev, environment, ...entry }: Entry & { road: string | null; dev: boolean; environment: Environment }) {
   const phase = useGame((s) => s.phase);
   const mode = useGame((s) => s.mode);
   const fault = useGame((s) => s.fault);
@@ -73,13 +75,14 @@ export function GameApp({ road, invite, dev }: { road: string | null; invite: st
       director.fail("unsupported");
       return;
     }
+    useGame.setState({ environment, look: identity.look });
     const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
     director.boot({
       road,
       calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
       weakDevice: matchMedia("(pointer: coarse)").matches || navigator.hardwareConcurrency <= 4 || memory <= 4,
     });
-  }, [road]);
+  }, [road, environment]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -118,7 +121,7 @@ export function GameApp({ road, invite, dev }: { road: string | null; invite: st
         </SceneBoundary>
       )}
       {(phase === "boot" || phase === "loading") && !fault && <Loading />}
-      {phase === "role_select" && (link === "off" || link === "connecting") && (practice ? <RoleSelect dev={dev} onBack={() => setPractice(false)} /> : <CrewMenu invite={invite} onPractice={() => setPractice(true)} />)}
+      {phase === "role_select" && (link === "off" || link === "connecting") && (practice ? <RoleSelect dev={dev} onBack={() => setPractice(false)} /> : <CrewMenu {...entry} onPractice={() => setPractice(true)} />)}
       {phase === "role_select" && link === "connecting" && <Connecting />}
       {phase === "role_select" && (link === "online" || link === "reconnecting") && room && <Lobby room={room} />}
       {inRun && !askToTurn && <Hud />}

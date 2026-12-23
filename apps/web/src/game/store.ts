@@ -1,4 +1,5 @@
 import type { AbilityId, ObjectiveKind, Phase, Role, RunResult, Side } from "@auto-chaos/game-core";
+import type { Environment, Look } from "@auto-chaos/shared";
 import { create } from "zustand";
 
 /** One role, every role at once, or none (watch the autopilot). */
@@ -26,6 +27,9 @@ export type Fault = "unsupported" | "context_lost" | "load_failed";
 
 type GameStore = {
   phase: Phase;
+  /** Colours of the world and what this guest wears. Cosmetic only. */
+  environment: Environment;
+  look: Look;
   mode: SeatMode;
   seed: string;
   /** Changes on every new run so the 3D world is rebuilt for the new road. */
@@ -51,6 +55,8 @@ type GameStore = {
 
 export const useGame = create<GameStore>(() => ({
   phase: "boot",
+  environment: "day",
+  look: "none",
   mode: "driver",
   seed: "",
   runId: 0,

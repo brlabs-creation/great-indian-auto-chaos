@@ -58,6 +58,7 @@ export function Hud() {
   const muted = useGame((s) => s.muted);
   const toasts = useGame((s) => s.toasts);
   const online = useOnline((s) => s.link !== "off");
+  const target = useOnline((s) => s.room?.challenge?.score);
   if (!hud) return null;
   const { objective: o } = hud;
   return (
@@ -81,6 +82,9 @@ export function Hud() {
             <p className="mt-1 text-xs leading-tight font-semibold text-ink-soft">
               {o.complete ? "Crew goal done, +200" : `Crew goal: ${o.done}/${o.target} ${OBJECTIVE_COPY[o.kind]}`}
             </p>
+            {target !== undefined && (
+              <p className="mt-0.5 text-xs leading-tight font-bold text-pink-deep">{hud.score > target ? "You are ahead!" : `To beat: ${target.toLocaleString("en-IN")}`}</p>
+            )}
             <div role="progressbar" aria-label="Distance to destination" aria-valuenow={Math.round(hud.progress * 100)} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink/15">
               <div className="h-full origin-left bg-pink transition-transform duration-150" style={{ transform: `scaleX(${hud.progress})` }} />
             </div>

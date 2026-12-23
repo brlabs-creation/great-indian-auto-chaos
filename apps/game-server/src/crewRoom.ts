@@ -12,13 +12,18 @@ import {
   SimSnapshot,
   cleanName,
   writeSim,
+  CREW_NAME_MAX,
   type ActionError,
+  type Challenge,
+  type Look,
+  type ResultStatus,
   type InputRejectedMessage,
   type MatchEventMessage,
   type MatchRecord,
   type RoomPhase,
 } from "@auto-chaos/shared";
-import { assignMessage, claimMessage, createOptions, emptyMessage, inputMessage, joinOptions, readyMessage, renameMessage } from "@auto-chaos/shared/messages";
+import { isRude } from "@auto-chaos/shared/moderation";
+import { assignMessage, claimMessage, createOptions, emptyMessage, inputMessage, joinOptions, lookMessage, readyMessage, renameMessage } from "@auto-chaos/shared/messages";
 import type { ZodType } from "zod";
 import { env } from "./env";
 import { KeyedLimiter, TokenBucket } from "./limits";
@@ -26,8 +31,12 @@ import { hashRoom, log } from "./log";
 import { Match } from "./match";
 import { metrics } from "./metrics";
 import { FileResultStore, MatchFinalizer } from "./results";
+import { Outbox, WebsiteError, makeChallenge, openChallenge, track } from "./website";
 
 export const finalizer = new MatchFinalizer(new FileResultStore(env.dataDir));
+export const outbox = new Outbox(env.dataDir);
+/** Replaced in tests. */
+export const website = { openChallenge, makeChallenge };
 
 const randomCode = (length: number) => Array.from({ length }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
 const creates = new KeyedLimiter(env.createsPerMinute);
@@ -51,6 +60,10 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
   private joined = 0;
   private closing = false;
   private hash = "";
+  private challenge: Challenge | null = null;
+  private campaign = "";
+  private lobbySince = Date.now();
+  private crewNamed = false;
 
   override messages = {
     input: (client: CrewClient, raw: unknown) => this.onInput(client, raw),
@@ -65,9 +78,25 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       if (!this.inLobby()) return "wrong_phase";
       const clean = cleanName(name);
       if (!clean) return "bad_payload";
+      if (isRude(clean, env.blockedWords)) return "rude_name";
       this.player(client.sessionId)!.name = clean;
       return null;
     }),
+    look: this.action(lookMessage, (client, { look }) => {
+      this.player(client.sessionId)!.look = look;
+      return null;
+    }),
+    crew_name: this.action(renameMessage, (client, { name }) => {
+      if (client.sessionId !== this.state.hostId) return "not_host";
+      if (!this.inLobby()) return "wrong_phase";
+      const clean = cleanName(name, CREW_NAME_MAX);
+      if (!clean) return "bad_payload";
+      if (isRude(clean, env.blockedWords)) return "rude_name";
+      this.state.crewName = clean;
+      this.crewNamed = true;
+      return null;
+    }),
+    make_challenge: this.action(emptyMessage, () => this.makeChallenge()),
     start: this.action(emptyMessage, (client) => this.startMatch(client.sessionId)),
     again: this.action(emptyMessage, (client) => this.playAgain(client.sessionId)),
     /** Lets a browser line its clock up with the server's. */
@@ -76,14 +105,14 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
   };
 
   /** Wraps a lobby action with a rate limit, a payload check and a typed refusal. */
-  private action<T>(shape: ZodType<T>, run: (client: CrewClient, payload: T) => ActionError | null) {
-    return (client: CrewClient, raw: unknown, ctx: MessageContext) => {
+  private action<T>(shape: ZodType<T>, run: (client: CrewClient, payload: T) => ActionError | null | Promise<ActionError | null>) {
+    return async (client: CrewClient, raw: unknown, ctx: MessageContext) => {
       metrics.add("messages");
       let error: ActionError | null = "bad_payload";
       if (!client.userData?.actions.take()) error = "rate_limited";
       else {
         const parsed = shape.safeParse(raw);
-        if (parsed.success) error = run(client, parsed.data);
+        if (parsed.success) error = await run(client, parsed.data);
       }
       if (error) return ctx.reject({ code: error });
       return { ok: true };
@@ -104,6 +133,16 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
   override async onCreate(raw: unknown) {
     const options = createOptions.safeParse(raw ?? {});
     if (!options.success) throw new ServerError(400, "bad_payload");
+    const { challenge: challengeId } = options.data;
+    if (challengeId) {
+      const found = await website.openChallenge(challengeId);
+      if (typeof found === "string") throw new ServerError(found === "challenge_not_found" ? 404 : 503, found);
+      if (found.status === "expired" || found.status === "cancelled") throw new ServerError(410, "challenge_over");
+      if (found.rulesetVersion !== RULES.version || found.mapId !== RULES.mapId) throw new ServerError(409, "challenge_rules");
+      this.challenge = found;
+      this.state.challenge = JSON.stringify(found);
+    }
+    this.campaign = options.data.campaign ?? "";
     let code = randomCode(CODE_LENGTH);
     while ((await matchMaker.query({ roomId: code })).length > 0) code = randomCode(CODE_LENGTH);
     this.roomId = code;
@@ -119,9 +158,12 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     s.rulesetVersion = RULES.version;
     s.round = 0;
     s.graceSeconds = env.reconnectSeconds;
-    this.newRoad(options.data.road);
+    s.crewName = "";
+    if (!this.challenge) s.challenge = "";
+    this.newRoad(this.challenge?.seed ?? options.data.road);
     this.setFixedTimestep(() => this.tick(), RULES.tickRate);
-    log.info("room_created", { room: this.hash, rulesetVersion: RULES.version, mapId: RULES.mapId });
+    track({ name: "room_created", props: { room_id_hash: this.hash, ...(this.challenge ? { challenge_id: this.challenge.id } : {}) }, campaign: this.campaign, device: options.data.device });
+    log.info("room_created", { room: this.hash, challenge: this.challenge?.id, rulesetVersion: RULES.version, mapId: RULES.mapId });
   }
 
   private newRoad(requested?: string) {
@@ -133,6 +175,9 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     s.matchId = "";
     s.startAt = 0;
     s.record = "";
+    s.saved = "";
+    s.madeChallenge = "";
+    this.lobbySince = Date.now();
     s.expiresAt = Date.now() + NET.waitingExpiryMs;
   }
 
@@ -159,7 +204,9 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     client.userData = { inputs: new TokenBucket(NET.inputsPerSecond, NET.inputsPerSecond), actions: new TokenBucket(NET.actionsPerSecond * 2, NET.actionsPerSecond), rejected: 0 };
     const p = new Player();
     p.order = this.joined++;
-    p.name = (options.success && cleanName(options.data.name)) || `Player ${p.order + 1}`;
+    const wanted = options.success ? cleanName(options.data.name) : "";
+    p.name = wanted && !isRude(wanted, env.blockedWords) ? wanted : `Player ${p.order + 1}`;
+    p.look = ((options.success && options.data.look) || "none") as Look;
     p.role = "";
     p.ready = false;
     p.status = "online";
@@ -168,10 +215,12 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     p.ack = -1;
     this.state.players.set(client.sessionId, p);
     if (!this.state.hostId) this.state.hostId = client.sessionId;
+    if (!this.crewNamed) this.state.crewName = cleanName(`${this.player(this.state.hostId)?.name ?? p.name}'s crew`, CREW_NAME_MAX);
     this.state.expiresAt = Date.now() + NET.waitingExpiryMs;
     this.refreshPhase();
     metrics.players++;
     metrics.add("players_joined");
+    track({ name: "room_joined", props: { room_id_hash: this.hash, crew_size: this.state.players.size }, campaign: this.campaign, device: options.success ? options.data.device : undefined });
     log.info("player_joined", { room: this.hash, player: client.sessionId, players: this.state.players.size });
   }
 
@@ -286,6 +335,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
 
   private setPhase(phase: RoomPhase) {
     if (this.state.phase === phase) return;
+    if (phase === "ready") track({ name: "crew_ready", props: { room_id_hash: this.hash, lobby_seconds: Math.round((Date.now() - this.lobbySince) / 1000) }, campaign: this.campaign });
     log.debug("phase", { room: this.hash, from: this.state.phase, to: phase });
     this.state.phase = phase;
   }
@@ -339,7 +389,8 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       p.autopilot = false;
       p.ready = p.status === "online";
     }
-    this.newRoad();
+    // A challenge stays on its own road, so the crew can try again.
+    this.newRoad(this.challenge?.seed);
     this.setPhase("waiting");
     this.refreshPhase();
     void this.unlock();
@@ -384,7 +435,10 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
   private tick() {
     const now = Date.now();
     const { phase } = this.state;
-    if (phase === "countdown" && now >= this.state.startAt) this.setPhase("playing");
+    if (phase === "countdown" && now >= this.state.startAt) {
+      this.setPhase("playing");
+      track({ name: "match_started", props: { room_id_hash: this.hash, match_id: this.match!.id, map_id: RULES.mapId, ruleset_version: RULES.version }, campaign: this.campaign });
+    }
     else if (phase === "playing") this.play(now);
     else if (phase !== "countdown" && now >= this.state.expiresAt) this.close();
   }
@@ -431,6 +485,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       p.autopilot = false;
     }
     this.state.expiresAt = now + NET.resultsExpiryMs;
+    this.state.saved = JSON.stringify({ state: "saving" } satisfies ResultStatus);
     this.setPhase("results");
     // Stored even if the whole crew has just lost its connection.
     let record = draft;
@@ -443,6 +498,41 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       log.error("match_not_stored", { matchId: match.id, message: String(error) });
     }
     if (this.state.matchId === match.id) this.state.record = JSON.stringify(record);
+    const { stats } = record.result;
+    const validation = crew.every((c) => c.autopilotTicks === 0) ? "full_crew" : "assisted";
+    track({
+      name: "match_completed",
+      props: { room_id_hash: this.hash, match_id: match.id, map_id: record.mapId, ruleset_version: record.rulesetVersion, score: record.result.score, duration_ms: Math.round(record.result.durationMs), crash_count: stats.majorHits + stats.minorHits, exit_reason: record.result.reason, validation },
+      campaign: this.campaign,
+    });
+    const attempt = this.challenge ? { challengeId: this.challenge.id, crewName: this.state.crewName } : null;
+    await outbox
+      .add({ record, attempt }, (verdict) => {
+        if (this.state.matchId === match.id) this.state.saved = JSON.stringify({ state: "saved", ...verdict } satisfies ResultStatus);
+      })
+      .catch((error: unknown) => {
+        metrics.add("errors");
+        log.error("outbox_failed", { matchId: match.id, message: String(error) });
+      });
+  }
+
+  /** Any player may ask. The website decides whether the stored result counts, and always gives the same link. */
+  private async makeChallenge(): Promise<ActionError | null> {
+    if (this.state.phase !== "results") return "wrong_phase";
+    if (this.state.madeChallenge) return null;
+    const { matchId } = this.state;
+    try {
+      const made = await website.makeChallenge(matchId, this.state.crewName);
+      if (this.state.matchId === matchId) this.state.madeChallenge = made.id;
+      this.state.expiresAt = Date.now() + NET.resultsExpiryMs;
+      return null;
+    } catch (error) {
+      const code = error instanceof WebsiteError ? error.code : "";
+      if (code === "not_valid") return "not_counted";
+      if (code === "no_score" || code === "switched_off") return code;
+      log.warn("challenge_not_made", { matchId, message: String(error) });
+      return "unavailable";
+    }
   }
 
   // ---- End of the room ----

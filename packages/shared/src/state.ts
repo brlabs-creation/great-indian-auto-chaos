@@ -1,5 +1,6 @@
 import { ABILITIES, createSim, neutralControls, type AbilityId, type Branch, type Controls, type Course, type EndReason, type HazardStatus, type Role, type Side, type SimState } from "@auto-chaos/game-core";
 import { schema, t, type SchemaType } from "@colyseus/schema";
+import type { Look } from "./looks";
 import type { PlayerStatus, RoomPhase } from "./protocol";
 
 const Ability = schema({ charges: t.uint8(), cooldown: t.float32(), active: t.float32() }, "Ability");
@@ -64,6 +65,7 @@ export type SimSnapshot = SchemaType<typeof SimSnapshot>;
 export const Player = schema(
   {
     name: t.string(),
+    look: t.string<Look>(),
     /** Empty until a role is claimed. */
     role: t.string<Role | "">(),
     ready: t.boolean(),
@@ -88,6 +90,13 @@ export const CrewState = schema(
     /** Goes up every time the crew gets a fresh road. */
     round: t.uint16(),
     seed: t.string(),
+    crewName: t.string(),
+    /** The Challenge this crew is playing, as JSON. Empty for a free run. */
+    challenge: t.string(),
+    /** ResultStatus as JSON. Empty until a match has finished. */
+    saved: t.string(),
+    /** The challenge made from this crew's own result. */
+    madeChallenge: t.string(),
     mapId: t.string(),
     rulesetVersion: t.string(),
     matchId: t.string(),

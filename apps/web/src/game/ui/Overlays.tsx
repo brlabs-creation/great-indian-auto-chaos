@@ -1,7 +1,8 @@
 "use client";
 
 import { crewAwards, type RunResult } from "@auto-chaos/game-core";
-import { Check, Link as LinkIcon, RotateCw, Smartphone } from "lucide-react";
+import type { ResultStatus, Verdict, VoidReason } from "@auto-chaos/shared";
+import { Check, Link as LinkIcon, RotateCw, Smartphone, Swords } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { director } from "../director";
@@ -9,7 +10,9 @@ import { useGame, type Fault, type Quality } from "../store";
 import { online } from "../online/client";
 import { me, useOnline } from "../online/store";
 import { JellyIcon } from "./JellyIcon";
+import { SharePanel } from "./SharePanel";
 import { ROLE_COPY } from "./copy";
+import { ACTION_ERROR } from "./netCopy";
 
 export function Loading() {
   return (
@@ -100,6 +103,79 @@ const HEADLINE: Record<RunResult["reason"], [string, string]> = {
   time_up: ["Out of time!", "The dhaba has closed for the night."],
 };
 
+const n = (value: number) => value.toLocaleString("en-IN");
+
+const VOID_REASON: Record<VoidReason, string> = {
+  expired: "The challenge had already ended when this run started.",
+  cancelled: "The challenge was taken down.",
+  rules_changed: "The game was updated in between.",
+  wrong_road: "This was a different road.",
+  autopilot: "Autopilot drove for too long. All four seats need a player.",
+  same_match: "This is the run you are trying to beat.",
+};
+
+/** How this run compares, as decided by the server. */
+function Versus({ versus }: { versus: NonNullable<Verdict["versus"]> }) {
+  const { outcome, crewName, score, scoreDelta, why } = versus;
+  const gap = n(Math.abs(scoreDelta));
+  const [title, text] = {
+    won: [`You beat ${crewName}!`, `${gap} points more than their ${n(score)}.`],
+    lost: [`${crewName} still leads`, `${gap} short of their ${n(score)}. Same road, one more go?`],
+    tied: [`Dead level with ${crewName}`, `You both have ${n(score)}. A tie does not beat them.`],
+    void: ["This run does not count", why ? VOID_REASON[why] : ""],
+  }[outcome] as [string, string];
+  return (
+    <div className={`mt-3 rounded-xl px-3 py-2 text-white short:mt-2 short:py-1.5 ${outcome === "won" ? "bg-teal" : outcome === "void" ? "bg-ink-soft" : "bg-ink"}`} data-outcome={outcome}>
+      <p className="font-display text-xl leading-tight font-extrabold short:text-lg">{title}</p>
+      <p className="text-sm leading-snug">{text}</p>
+    </div>
+  );
+}
+
+/** Turns this result into a link. Nothing is shared until someone presses a button. */
+function Challenge() {
+  const room = useOnline((s) => s.room);
+  const actionError = useOnline((s) => s.actionError);
+  const [busy, setBusy] = useState(false);
+  if (!room?.saved) return null;
+  if (room.madeChallenge) return <SharePanel id={room.madeChallenge} crewName={room.crewName} type={resultType(room.saved)} />;
+  const { saved } = room;
+  if (saved.state === "saving")
+    return (
+      <p role="status" className="mt-3 text-center text-sm font-semibold text-ink-soft">
+        Saving your score…
+      </p>
+    );
+  if (saved.validation !== "valid")
+    return <p className="mt-3 text-center text-sm font-semibold text-ink-soft">{ACTION_ERROR.not_counted}</p>;
+  return (
+    <div className="mt-3 short:mt-2">
+      <button
+        type="button"
+        className="btn btn-main w-full short:min-h-12"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await online.ask("make_challenge");
+          setBusy(false);
+        }}
+      >
+        <Swords aria-hidden="true" className="size-6" />
+        {busy ? "Making the link…" : "Challenge another crew"}
+      </button>
+      {actionError && (
+        <p role="alert" className="mt-2.5 rounded-xl bg-danger px-3 py-1.5 font-semibold text-white">
+          {ACTION_ERROR[actionError]}
+        </p>
+      )}
+    </div>
+  );
+}
+const resultType = (saved: ResultStatus) => {
+  const outcome = saved.state === "saved" ? saved.versus?.outcome : undefined;
+  return outcome && outcome !== "void" ? outcome : "first";
+};
+
 /** Online, another run needs everyone who is still here. */
 function CrewAgain() {
   const room = useOnline((s) => s.room);
@@ -108,15 +184,15 @@ function CrewAgain() {
   const mine = me(room)?.ready ?? false;
   return (
     <div className="mt-4 grid grid-cols-2 gap-2.5 short:mt-2.5">
-      <button type="button" className="btn btn-main short:min-h-12 short:text-base" disabled={mine} onClick={() => void online.ask("again")}>
+      <button type="button" className="btn btn-ink" disabled={mine} onClick={() => void online.ask("again")}>
         {mine ? <Check aria-hidden="true" className="size-6" /> : null}
         {mine ? "You are in" : "Go again"}
       </button>
-      <button type="button" className="btn btn-ink" onClick={() => director.leaveRoom()}>
+      <button type="button" className="btn bg-white!" onClick={() => director.leaveRoom()}>
         Leave the crew
       </button>
       <p className="col-span-2 text-center text-sm font-semibold text-ink-soft" role="status">
-        {agreed} of {here.length} want another road.{here.length < 4 && " You will need a new friend for the empty seat."}
+        {agreed} of {here.length} want {room?.challenge ? "another try" : "another road"}.{here.length < 4 && " You will need a new friend for the empty seat."}
       </p>
     </div>
   );
@@ -126,6 +202,8 @@ export function Results({ result }: { result: RunResult }) {
   const live = useOnline((s) => s.link !== "off");
   const crew = useOnline((s) => s.room?.crew);
   const names: Partial<Record<string, string>> = Object.fromEntries(crew?.map((p) => [p.role, p.name]) ?? []);
+  const saved = useOnline((s) => s.room?.saved);
+  const versus = saved?.state === "saved" ? saved.versus : null;
   const newBest = useGame((s) => s.newBest);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const [title, line] = HEADLINE[result.reason];
@@ -178,7 +256,8 @@ export function Results({ result }: { result: RunResult }) {
           </li>
         ))}
       </ul>
-      {live ? <CrewAgain /> : <div className="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-3 short:mt-2.5 short:grid-cols-4 short:gap-x-2">
+      {live && versus && <Versus versus={versus} />}
+      {live ? <><Challenge /><CrewAgain /></> : <div className="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-3 short:mt-2.5 short:grid-cols-4 short:gap-x-2">
         <button type="button" className="btn btn-main col-span-2 short:col-span-1 short:min-h-12 short:px-1 short:text-sm" onClick={() => director.again(false)}>
           New road
         </button>

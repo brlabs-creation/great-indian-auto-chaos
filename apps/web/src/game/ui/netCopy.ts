@@ -7,6 +7,10 @@ export const JOIN_ERROR: Record<JoinError, string> = {
   playing: "That crew has already left. Ask them to let you in after this run.",
   too_many_requests: "Too many tries. Wait a minute, then try again.",
   server_full: "Every auto is on the road right now. Try again in a few minutes.",
+  challenge_not_found: "That challenge does not exist. Check the link with your friend.",
+  challenge_over: "That challenge has ended. Make a room and set your own score.",
+  challenge_rules: "That challenge was set in an older version of the game, so the scores cannot be compared.",
+  challenge_unavailable: "Challenges are not answering right now. Make a normal room, or try again in a minute.",
   unreachable: "The game server did not answer. Check your connection, then try again.",
 };
 
@@ -18,6 +22,11 @@ export const ACTION_ERROR: Record<ActionError, string> = {
   wrong_phase: "Too late for that now.",
   rate_limited: "Slow down a little.",
   unknown_player: "That player has left.",
+  rude_name: "Pick a kinder name. Other crews will see it.",
+  not_counted: "Autopilot drove for too long in this run, so it cannot be a challenge.",
+  no_score: "You need some points before you can challenge anyone.",
+  switched_off: "New challenges are switched off right now.",
+  unavailable: "The challenge could not be made. Try again in a moment.",
   bad_payload: "That did not work. Try something else.",
 };
 

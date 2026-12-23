@@ -29,7 +29,7 @@ The seat is kept for 15 s (`RECONNECT_SECONDS`) and autopilot drives it. Coming 
 
 ## Results and challenges
 
-`finalizer.finalizeMatch` stores one record per match: match ID, ruleset, map, seed, score, duration, per-role statistics, and whether autopilot helped. A second call returns the first record. The challenge service should subscribe with `finalizer.onFinalized`. No message lets a browser send a score. The inputs are stored too, and `replayRun` turns them back into the same score.
+`finalizer.finalizeMatch` stores one record per match: match ID, ruleset, map, seed, score, duration, per-role statistics, and whether autopilot helped. A second call returns the first record. Each record is sent to the website with a signature (`apps/game-server/src/website.ts`), and tried again until it arrives. The website compares it with the challenge once. No message lets a browser send a score. The inputs are stored too, and `replayRun` turns them back into the same score.
 
 ## Settings
 
@@ -41,6 +41,7 @@ See [`apps/game-server/.env.example`](../apps/game-server/.env.example) and [`ap
 - **Game server:** a machine that keeps running, with WebSocket support and HTTPS in front. Serverless functions do not work, because rooms live in memory. Run `npm run build -w @auto-chaos/game-server`, then `npm start -w @auto-chaos/game-server`.
 - Set `NODE_ENV=production`, `ALLOWED_ORIGINS`, `TRUSTED_PROXIES` and `METRICS_TOKEN`.
 - Point `DATA_DIR` at a persistent disk. Many hosts erase the normal disk on every deploy, and the results with it.
+- See [OPERATIONS.md](OPERATIONS.md) for the whole deployment.
 - Use one process. Two processes would not know about each other's rooms.
 - A restart ends the rooms that are running. Players see "The game server restarted".
 - `/healthz` is for health checks. `/metrics` gives rooms, players, step time, messages, disconnects and errors. Logs are one JSON object per line, with room codes hashed.

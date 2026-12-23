@@ -1,6 +1,7 @@
 import { Client, CloseCode, type Room } from "@colyseus/sdk";
 import type { Role, RoleInputs } from "@auto-chaos/game-core";
-import { CLOSE, CrewState, NET, ROOM_NAME, type ActionError, type InputRejectedMessage, type JoinError, type MatchEventMessage, type MatchRecord, type RoomInfo } from "@auto-chaos/shared";
+import { CLOSE, CrewState, NET, ROOM_NAME, type ActionError, type InputRejectedMessage, type JoinError, type Look, type MatchEventMessage, type MatchRecord, type RoomInfo } from "@auto-chaos/shared";
+import { deviceClass } from "@/lib/track";
 import { NetSession } from "../session/netSession";
 import { offline, useOnline, type CrewMember, type Room as RoomView } from "./store";
 
@@ -16,6 +17,9 @@ const showInAddress = (code: string | null) => {
   else url.searchParams.delete("room");
   history.replaceState(null, "", url);
 };
+
+/** The server sends these parts as JSON text, empty when there is nothing. */
+const parse = <T>(text: string): T | null => (text ? (JSON.parse(text) as T) : null);
 
 /** On the same machine or Wi-Fi the game server sits next to the website. In production, set the variable. */
 const serverUrl = () => process.env.NEXT_PUBLIC_GAME_SERVER_URL || `${location.protocol}//${location.hostname}:2567`;
@@ -46,6 +50,8 @@ export type OnlineEvents = {
   onEnd(): void;
 };
 
+export type Guest = { name: string; look: Look };
+
 /** The browser's end of a crew room. It shows what the server says and asks for changes. It decides nothing. */
 class OnlineRoom {
   private room: Room<unknown, CrewState> | null = null;
@@ -63,17 +69,17 @@ class OnlineRoom {
     return saved.get()?.code === code;
   }
 
-  create(name: string, road?: string) {
-    return this.open((c) => c.create<CrewState>(ROOM_NAME, { name, ...(road ? { road } : {}) }, CrewState as never));
+  create(guest: Guest, options: { road?: string; challenge?: string; campaign?: string } = {}) {
+    return this.open((c) => c.create<CrewState>(ROOM_NAME, { ...guest, device: deviceClass(), ...options }, CrewState as never));
   }
 
-  async join(code: string, name: string) {
+  async join(code: string, guest: Guest) {
     const seat = saved.get();
     if (seat?.code === code) {
       if (await this.open((c) => c.reconnect<CrewState>(seat.token, CrewState as never), null)) return true;
       saved.set(null);
     }
-    return this.open((c) => c.joinById<CrewState>(code, { name }, CrewState as never), code);
+    return this.open((c) => c.joinById<CrewState>(code, { ...guest, device: deviceClass() }, CrewState as never), code);
   }
 
   private async open(connect: (client: Client) => Promise<unknown>, code?: string | null): Promise<boolean> {
@@ -110,6 +116,8 @@ class OnlineRoom {
     const message = error instanceof Error ? error.message : "";
     if (/too_many_requests/.test(message)) return "too_many_requests";
     if (/server_full/.test(message)) return "server_full";
+    const challenge = /challenge_(not_found|over|rules|unavailable)/.exec(message)?.[0];
+    if (challenge) return challenge as JoinError;
     if (!code) return "unreachable";
     try {
       const reply = await fetch(`${serverUrl()}/rooms/${code}`, { signal: AbortSignal.timeout(5000) });
@@ -195,9 +203,9 @@ class OnlineRoom {
     if (!mine) return;
 
     const crew: (CrewMember & { order: number })[] = [];
-    state.players.forEach((p, id) => crew.push({ id, name: p.name, role: p.role, ready: p.ready, status: p.status, autopilot: p.autopilot, graceEndsAt: p.graceEndsAt, order: p.order }));
+    state.players.forEach((p, id) => crew.push({ id, name: p.name, look: p.look, role: p.role, ready: p.ready, status: p.status, autopilot: p.autopilot, graceEndsAt: p.graceEndsAt, order: p.order }));
     crew.sort((a, b) => a.order - b.order);
-    const view: RoomView = { code: room.roomId, phase: state.phase, meId: room.sessionId, hostId: state.hostId, crew };
+    const view: RoomView = { code: room.roomId, phase: state.phase, meId: room.sessionId, hostId: state.hostId, crewName: state.crewName, challenge: parse(state.challenge), saved: parse(state.saved), madeChallenge: state.madeChallenge, crew };
     // The state changes 20 times a second in a match. React only hears about the lobby part when it differs.
     const key = JSON.stringify(view);
     if (key !== this.shown) {
@@ -227,7 +235,7 @@ class OnlineRoom {
   }
 
   /** Asks the server for a lobby change. The screen only changes once the server agrees. */
-  async ask(action: "claim_role" | "release_role" | "assign_role" | "ready" | "rename" | "start" | "again", payload: object = {}): Promise<boolean> {
+  async ask(action: "claim_role" | "release_role" | "assign_role" | "ready" | "rename" | "look" | "crew_name" | "make_challenge" | "start" | "again", payload: object = {}): Promise<boolean> {
     if (!this.room) return false;
     try {
       await this.room.request(action as never, payload as never);

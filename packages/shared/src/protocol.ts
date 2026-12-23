@@ -1,3 +1,4 @@
+import type { Verdict } from "./challenge";
 import type { InputRejection, Role, RoleInputs, RunResult, SimEvent } from "@auto-chaos/game-core";
 
 /** Everything the browser and the game server agree on, apart from the synced state in state.ts. */
@@ -35,20 +36,27 @@ export const ROOM_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 export const ROAD_CODE = /^[A-Z0-9]{3,12}$/;
 
 export const NAME_MAX = 14;
+export const CREW_NAME_MAX = 22;
 /** Removes control and direction-changing characters and trims to length. May return an empty string. */
-export const cleanName = (raw: unknown): string =>
+export const cleanName = (raw: unknown, max = NAME_MAX): string =>
   typeof raw === "string"
-    ? Array.from(raw.normalize("NFC").replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim()).slice(0, NAME_MAX).join("").trim()
+    ? Array.from(raw.normalize("NFC").replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim()).slice(0, max).join("").trim()
     : "";
 
 /** Close codes 4011 and up are free for applications. */
 export const CLOSE = { roomExpired: 4011, serverError: 4012 } as const;
 
 /** Why the server said no to a lobby action. */
-export type ActionError = "bad_payload" | "rate_limited" | "wrong_phase" | "not_host" | "role_taken" | "no_role" | "crew_not_ready" | "unknown_player";
+export type ActionError = "bad_payload" | "rate_limited" | "wrong_phase" | "not_host" | "role_taken" | "no_role" | "crew_not_ready" | "unknown_player" | "rude_name" | "not_counted" | "no_score" | "switched_off" | "unavailable";
 
 /** Why a room could not be created or joined. */
-export type JoinError = "not_found" | "full" | "playing" | "too_many_requests" | "server_full" | "unreachable";
+export type JoinError = "not_found" | "full" | "playing" | "too_many_requests" | "server_full" | "unreachable" | ChallengeError;
+
+/** Why a room could not be made for a challenge. */
+export type ChallengeError = "challenge_not_found" | "challenge_over" | "challenge_rules" | "challenge_unavailable";
+
+/** What happened to a result after the match. `saving` is retried until the website has it. */
+export type ResultStatus = { state: "saving" } | ({ state: "saved" } & Verdict);
 
 export type InputMessage<R extends Role = Role> = { role: R; seq: number; input: RoleInputs[R] };
 export type MatchEventMessage = { matchId: string; tick: number; serverTime: number; events: SimEvent[] };

@@ -149,3 +149,8 @@ html {
   .anim-pop, .anim-rise, .pad[data-live], .anim-tilt { animation: none !important; }
 }
 .anim-tilt { animation: tilt 2.2s var(--ease-out) infinite; }
+
+.field { min-height: 48px; width: 100%; min-width: 0; border-radius: 12px; border: 3px solid rgb(36 21 71 / 0.2); background: #fff; padding-inline: 12px; font-size: 1.0625rem; font-weight: 500; }
+.field:focus { border-color: var(--color-pink); outline: none; }
+.field[aria-invalid="true"] { border-color: var(--color-danger); }
+.field:disabled { background: rgb(36 21 71 / 0.06); }

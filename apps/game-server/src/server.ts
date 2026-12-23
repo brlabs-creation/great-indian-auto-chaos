@@ -10,6 +10,7 @@ import { KeyedLimiter, clientAddress } from "./limits";
 import { log } from "./log";
 import { metrics } from "./metrics";
 
+if (env.production && env.internalSecret.length < 32) throw new Error("Set INTERNAL_SECRET in production: at least 32 random characters, the same as the website's");
 if (env.production && env.allowedOrigins.length === 0) throw new Error("Set ALLOWED_ORIGINS in production, for example https://play.example.com");
 
 const originAllowed = (origin: string | null | undefined) => env.allowedOrigins.length === 0 || (!!origin && env.allowedOrigins.includes(origin));

@@ -1,6 +1,6 @@
 import { monitorEventLoopDelay } from "node:perf_hooks";
 
-const COUNTERS = ["rooms_created", "rooms_closed", "players_joined", "messages", "inputs_accepted", "inputs_rejected", "inputs_expired", "disconnects", "reconnects", "reconnects_failed", "matches_started", "matches_finished", "matches_abandoned", "errors"] as const;
+const COUNTERS = ["rooms_created", "rooms_closed", "players_joined", "messages", "inputs_accepted", "inputs_rejected", "inputs_expired", "disconnects", "reconnects", "reconnects_failed", "matches_started", "matches_finished", "matches_abandoned", "results_delivered", "results_retried", "errors"] as const;
 type Counter = (typeof COUNTERS)[number];
 
 const WINDOW = 4096;

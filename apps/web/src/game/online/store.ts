@@ -1,14 +1,21 @@
-import type { ActionError, JoinError, PlayerStatus, RoomPhase } from "@auto-chaos/shared";
+import type { ActionError, Challenge, JoinError, Look, PlayerStatus, ResultStatus, RoomPhase } from "@auto-chaos/shared";
 import type { Role } from "@auto-chaos/game-core";
 import { create } from "zustand";
 
-export type CrewMember = { id: string; name: string; role: Role | ""; ready: boolean; status: PlayerStatus; autopilot: boolean; graceEndsAt: number };
+export type CrewMember = { id: string; name: string; look: Look; role: Role | ""; ready: boolean; status: PlayerStatus; autopilot: boolean; graceEndsAt: number };
 
 export type Room = {
   code: string;
   phase: RoomPhase;
   meId: string;
   hostId: string;
+  crewName: string;
+  /** The challenge this crew is playing. */
+  challenge: Challenge | null;
+  /** What became of the last result. */
+  saved: ResultStatus | null;
+  /** The challenge made from this crew's own result. */
+  madeChallenge: string;
   /** In the order they joined. */
   crew: CrewMember[];
 };

@@ -31,3 +31,19 @@ Deviations from the PRD, Tech Stack and Mega Prompt 1, and why.
 | 20 | Results are files, one per match, written once. | No database is chosen yet. `ResultStore` is the only thing to replace. |
 | 21 | Limits count the real connection address. | Colyseus believes a visitor's own `X-Real-IP` header. `TRUSTED_PROXIES` says how many proxies to look behind. |
 | 22 | No Rapier on the server either. | The lane rules are deterministic, so a match can be replayed from its inputs to the same score. |
+
+## Mega Prompt 3: challenges and campaign
+
+| # | Decision | Reason |
+| --- | --- | --- |
+| 23 | `vgup.sh` still does not resolve (24 Dec 2026), so it was not used. | The design system and the `game-ui-frontend` rules were followed. |
+| 24 | The website owns the database. The game server sends signed results and keeps them on disk until they arrive. | One place decides who won, and an outage loses nothing. |
+| 25 | Postgres through `DATABASE_URL`, or PGlite in a folder on your own computer. | Works with Supabase and without any account. All tables have row-level security and no public rules, so only the server reads them. |
+| 26 | A challenge fixes the road, the map and the rules version. A tie does not win. | Fair comparison. |
+| 27 | Runs where autopilot held a seat for more than 15 s do not count. | A four-person score should come from four people, but one short dropout should not ruin it. |
+| 28 | A run with zero points cannot become a challenge. | Every score would beat it. |
+| 29 | Admin access uses keys from the server settings, without accounts. | Few admins, no email needed, and removing a line removes the person. |
+| 30 | Events show "Demo content" and hide the place until a publisher confirms client approval. | Nothing unapproved can look real. |
+| 31 | The leaderboard is off by default and has one list. | City and India lists would need location, which the game does not ask for. |
+| 32 | Analytics is stored in the own database. PostHog is optional. | No cookies and no visitor ID, so no consent banner is needed for it. Have this checked by a lawyer. |
+| 33 | No shadcn, Radix or Motion components. | The registries were searched again. Nothing fitted the painted-sign look, and native elements cover the rest. |

@@ -17,6 +17,12 @@ export const env = {
   maxRooms: number("MAX_ROOMS", 200, 1, 10000),
   createsPerMinute: number("CREATES_PER_MINUTE", 10, 1, 10000),
   joinsPerMinute: number("JOINS_PER_MINUTE", 60, 1, 10000),
+  /** Where the website answers. Results, challenges and analytics go there. */
+  webUrl: (process.env.WEB_URL || "http://localhost:3000").replace(/\/$/, ""),
+  /** The same value as the website's. Without it, online play works but challenges do not. */
+  internalSecret: process.env.INTERNAL_SECRET ?? "",
+  blockedWords: (process.env.BLOCKED_WORDS ?? "").split(",").map((w) => w.trim()).filter(Boolean),
+  keepResultsDays: number("KEEP_RESULTS_DAYS", 30, 1, 3650),
   metricsToken: process.env.METRICS_TOKEN ?? "",
   /** How many proxies of ours stand in front of the server. 0 ignores forwarded addresses, which anyone can fake. */
   trustedProxies: number("TRUSTED_PROXIES", 0, 0, 5),

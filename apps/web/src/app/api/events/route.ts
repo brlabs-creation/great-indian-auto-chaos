@@ -1,0 +1,20 @@
+import { BROWSER_EVENTS, parseEvent, type BrowserEvent } from "@auto-chaos/shared/analytics";
+import { recordEvent } from "@/server/events";
+import { allow, visitor } from "@/server/limits";
+
+/** Product events from the browser. Anything a server can see for itself is refused here. */
+export async function POST(request: Request) {
+  if (!allow(`events:${await visitor()}`, 60)) return new Response(null, { status: 429 });
+  const text = await request.text();
+  if (text.length > 2000) return new Response(null, { status: 413 });
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  const event = parseEvent(raw);
+  if (!event || !BROWSER_EVENTS.includes(event.name as BrowserEvent)) return new Response(null, { status: 400 });
+  await recordEvent(event);
+  return new Response(null, { status: 204 });
+}
