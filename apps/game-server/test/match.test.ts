@@ -1,6 +1,6 @@
-import { applySimulatedLatency } from "@colyseus/core";
 import type { ColyseusTestServer } from "@colyseus/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CrewRoom } from "../src/crewRoom";
 import { drivingCrew, serverRoom, startServer, until, wait } from "./crew";
 
 let server: ColyseusTestServer;
@@ -81,23 +81,46 @@ describe.concurrent("a running match", () => {
 });
 
 describe("a slow and uneven network", () => {
-  afterAll(() => applySimulatedLatency(server.server.transport, 0));
+  /**
+   * Delays what the server sends, but keeps it in order, as a real connection does.
+   * Colyseus' own simulator times each message alone, so a falling delay lets new patches overtake old ones.
+   */
+  function slowNetwork(room: CrewRoom) {
+    type Raw = { raw(data: Uint8Array, ...rest: unknown[]): void };
+    const proto = Object.getPrototypeOf(room.clients[0]) as Raw;
+    const send = proto.raw;
+    const lines = new Map<Raw, (() => void)[]>();
+    let delay = 0;
+    proto.raw = function (this: Raw, data, ...rest) {
+      const line = lines.get(this) ?? [];
+      lines.set(this, line);
+      // The buffer is reused, so keep a copy.
+      const copy = Uint8Array.from(data);
+      line.push(() => send.call(this, copy, ...rest));
+      setTimeout(() => line.shift()!(), delay);
+    };
+    return { set: (ms: number) => void (delay = ms), stop: () => void (proto.raw = send) };
+  }
 
   it("changes when inputs arrive but never lets clients disagree about the score", async () => {
     const players = await drivingCrew(server, { road: "CHAOS" });
+    const room = serverRoom(server, players[0]!.room.roomId);
+    const network = slowNetwork(room);
     const stops = players.map((p) => p.play());
     for (const ms of [120, 300, 60, 220, 160]) {
-      applySimulatedLatency(server.server.transport, ms);
+      network.set(ms);
       await wait(1500);
     }
     stops.forEach((stop) => stop());
-    applySimulatedLatency(server.server.transport, 0);
-    const room = serverRoom(server, players[0]!.room.roomId);
+    network.set(0);
     // Freeze the run, then every client must settle on exactly the server's numbers.
     room.setFixedTimestep(() => {}, 30);
     // Decimals travel as 32-bit numbers, so compare them at that precision.
     const view = (s: { sim: { toJSON(): unknown } }) => JSON.stringify(s.sim.toJSON(), (_, v: unknown) => (typeof v === "number" ? Math.fround(v) : v));
     await until("agreement", () => players.every((p) => view(p.state) === view(room.state)));
     expect(room.state.sim.score).toBeGreaterThan(0);
+    // Let the last delayed messages out before the network goes back to normal.
+    await wait(200);
+    network.stop();
   });
 });
