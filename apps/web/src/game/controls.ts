@@ -115,6 +115,13 @@ export class ControlPad {
     if (!role || role === "jelly_master") this.send("jelly_master", { balance: axis("balance_left", "balance_right") });
   }
 
+  /** Repeats what is held, so the server knows this player is still there. */
+  heartbeat(role: Role) {
+    if (role === "navigator") this.send("navigator", { ping: false });
+    else if (role === "chaos_manager") this.send("chaos_manager", { activate: false });
+    else this.sync(role);
+  }
+
   /** Shows key presses on the matching on-screen button without a React render. */
   private paint(action: Action) {
     document.querySelectorAll<HTMLElement>(`[data-action="${action}"]`).forEach((el) => el.toggleAttribute("data-pressed", this.isHeld(action)));

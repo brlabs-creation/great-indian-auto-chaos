@@ -12,3 +12,5 @@ next-env.d.ts
 .vercel
 .DS_Store
 .local/
+.next-check/
+data/

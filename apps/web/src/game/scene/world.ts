@@ -4,7 +4,7 @@ import type { GameSession } from "../session/session";
 import type { ModelLibrary } from "./assets";
 import { Pool } from "./assets";
 import { AutoRig, HERO_COLOR } from "./auto";
-import { DecorSystem } from "./decor";
+import { DecorSystem, START_GATE } from "./decor";
 import { RoadFrame } from "./frame";
 import { HazardSystem, dropColor } from "./hazards";
 import { Particles } from "./particles";
@@ -228,7 +228,10 @@ export class GameWorld {
     } else {
       this.cameraOffset = damp(this.cameraOffset, offset, 5.5, dt);
       const back = portrait ? 11.5 : 8.8;
-      this.frame.point(s - back, this.cameraOffset * 0.92, portrait ? 7.2 : 5.35, this.eye);
+      // Duck under the bunting of the start and finish gates instead of flying through it.
+      const height = portrait ? 7.2 : 5.35;
+      const gate = Math.min(Math.abs(s - back - START_GATE), Math.abs(s - back - this.course.length));
+      this.frame.point(s - back, this.cameraOffset * 0.92, height - (height - 3) * Math.exp(-((gate / 5) ** 2)), this.eye);
       this.frame.point(s + (portrait ? 9 : 10), this.cameraOffset, 0.7, this.look);
       if (!calm) fov += session.state.abilities.turbo.active > 0 ? 11 : (session.view.speed - 14) * 0.45;
       rate = 14;

@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
-  transpilePackages: ["@auto-chaos/game-core"],
+  transpilePackages: ["@auto-chaos/game-core", "@auto-chaos/shared"],
+  // Lets a test build run next to the one being played.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,

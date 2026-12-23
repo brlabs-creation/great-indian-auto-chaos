@@ -24,6 +24,9 @@ const BILLBOARDS: [string[], SignStyle][] = [
   [["ONE AUTO", "FOUR EXPERTS"], TEAL],
 ];
 
+/** Distance of the start gate along the road. The camera ducks under it. */
+export const START_GATE = 9;
+
 /** Everything beside the road. Placement comes from the seed, drawing uses one instanced pool per model. */
 export class DecorSystem {
   readonly group = new Group();
@@ -156,7 +159,7 @@ export class DecorSystem {
       this.sign(lines, style, 4.0, 1.95, s, offset, 3.5, side * 0.28);
     });
     for (const fork of course.forks) this.forkSigns(fork);
-    this.standAlone("gate", 9, 0, 0);
+    this.standAlone("gate", START_GATE, 0, 0);
     this.sign(["CHALO! · चलो"], { bg: "#d81b6c", ink: "#fff1d6", accent: "#8a0f45" }, 9.5, 1.3, 9, 0, 6.2, 0, 0.34);
     this.standAlone("gate", course.length, 0, 0);
     this.sign(["PAHUNCH GAYE!"], { bg: "#d81b6c", ink: "#fff1d6", accent: "#8a0f45" }, 9.5, 1.3, course.length, 0, 6.2, 0, 0.34);

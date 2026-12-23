@@ -38,6 +38,8 @@ type GameStore = {
   result: RunResult | null;
   best: number;
   newBest: boolean;
+  /** Online matches cannot be paused, so the menu opens over a running game. */
+  menuOpen: boolean;
   fault: Fault | null;
   muted: boolean;
   volume: number;
@@ -59,6 +61,7 @@ export const useGame = create<GameStore>(() => ({
   result: null,
   best: 0,
   newBest: false,
+  menuOpen: false,
   fault: null,
   muted: false,
   volume: 0.8,

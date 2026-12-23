@@ -1,8 +1,10 @@
 "use client";
 
-import { Pause, Volume2, VolumeX } from "lucide-react";
+import { Menu, Pause, Volume2, VolumeX } from "lucide-react";
 import { director } from "../director";
 import { useGame, type Hud as HudState } from "../store";
+import { useOnline } from "../online/store";
+import { CrewNotices } from "./NetStatus";
 import { OBJECTIVE_COPY } from "./copy";
 
 const time = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -55,6 +57,7 @@ export function Hud() {
   const mode = useGame((s) => s.mode);
   const muted = useGame((s) => s.muted);
   const toasts = useGame((s) => s.toasts);
+  const online = useOnline((s) => s.link !== "off");
   if (!hud) return null;
   const { objective: o } = hud;
   return (
@@ -82,6 +85,7 @@ export function Hud() {
               <div className="h-full origin-left bg-pink transition-transform duration-150" style={{ transform: `scaleX(${hud.progress})` }} />
             </div>
           </div>
+          {online && <CrewNotices />}
           <ul className="mt-2 grid gap-1">
             {toasts.map((t) => (
               <li key={t.id} className="anim-pop chip origin-left justify-self-start text-base">
@@ -96,9 +100,9 @@ export function Hud() {
             {muted ? <VolumeX aria-hidden="true" className="size-5" /> : <Volume2 aria-hidden="true" className="size-5" />}
             {muted ? "Muted" : "Sound"}
           </button>
-          <button type="button" className="btn px-3! text-sm!" onClick={() => director.pause()}>
-            <Pause aria-hidden="true" className="size-5" />
-            Pause
+          <button type="button" className="btn px-3! text-sm!" onClick={() => director.togglePause()}>
+            {online ? <Menu aria-hidden="true" className="size-5" /> : <Pause aria-hidden="true" className="size-5" />}
+            {online ? "Menu" : "Pause"}
           </button>
         </div>
       </div>

@@ -78,6 +78,7 @@ html {
 }
 .btn:active,
 .btn[data-pressed] { transform: translateY(4px); box-shadow: 0 1px 0 var(--edge); }
+.btn:disabled { cursor: not-allowed; opacity: 0.55; }
 .btn-main { --face: var(--color-marigold); --edge: var(--color-marigold-deep); min-height: 58px; font-size: 1.375rem; font-weight: 800; }
 .btn-ink { --face: var(--color-ink); --edge: #120829; --text: #fff; }
 

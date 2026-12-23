@@ -1,6 +1,9 @@
 import { PhaseMachine, ROLES, RULES, objectiveProgress, openFork, type Role, type SimEvent } from "@auto-chaos/game-core";
 import { audio } from "./audio/engine";
+import { NET, type CrewState } from "@auto-chaos/shared";
 import { ControlPad, actionForKey } from "./controls";
+import { online } from "./online/client";
+import { me, serverNow, useOnline } from "./online/store";
 import { LocalSession } from "./session/localSession";
 import type { GameSession } from "./session/session";
 import { useGame, type Fault, type Hud, type Quality, type SeatMode, type Tone } from "./store";
@@ -84,6 +87,21 @@ class Director {
   private hudIn = 0;
   private endIn = 0;
   private toastId = 0;
+  /** Server time when an online match starts. 0 in practice. */
+  private startAt = 0;
+  private beatIn = 0;
+
+  constructor() {
+    online.events = {
+      onRoad: (session) => this.show(session, session.seed),
+      onChange: (state) => this.follow(state),
+      onEnd: () => this.stopOnline(),
+    };
+  }
+
+  get isOnline() {
+    return useOnline.getState().link !== "off";
+  }
 
   /** Called once by the page. `road` replays a shared road. */
   boot(options: { road?: string | null; calm: boolean; weakDevice: boolean }) {
@@ -125,8 +143,43 @@ class Director {
   }
 
   private prepare(seed: string, mode: SeatMode) {
-    this.session = new LocalSession(seed, rolesFor(mode));
-    useGame.setState((s) => ({ seed, runId: s.runId + 1, hud: this.readHud(), result: null, toasts: [], newBest: false, announcement: "" }));
+    this.show(new LocalSession(seed, rolesFor(mode)), seed);
+  }
+
+  private show(session: GameSession, seed: string) {
+    this.session = session;
+    this.endIn = 0;
+    useGame.setState((s) => ({ seed, runId: s.runId + 1, hud: this.readHud(), result: null, toasts: [], newBest: false, menuOpen: false, announcement: "" }));
+  }
+
+  /** Moves this browser to whatever phase the server's room is in. */
+  private follow(state: CrewState) {
+    const here = this.phases.phase;
+    this.startAt = state.startAt;
+    if (state.phase === "countdown" || state.phase === "playing" || state.phase === "results") {
+      if (here !== "role_select") return;
+      useGame.setState({ mode: me(useOnline.getState().room)?.role || "watch", menuOpen: false });
+      // Coming back after a reload lands in the middle of a match, or right at its results.
+      if (state.phase !== "countdown") this.phases.go("playing");
+      else if (this.phases.go("countdown")) {
+        this.countdownLeft = COUNTDOWN_S + 1;
+        useGame.setState({ countdown: COUNTDOWN_S, announcement: "Starting soon" });
+      }
+    } else if (here !== "role_select") this.stopOnline();
+  }
+
+  private stopOnline() {
+    this.pad.releaseAll();
+    useGame.setState({ menuOpen: false });
+    this.phases.go("role_select");
+  }
+
+  /** Back to practice mode with a road of our own. */
+  leaveRoom() {
+    online.leave();
+    this.startAt = 0;
+    this.stopOnline();
+    this.prepare(newSeed(), "watch");
   }
 
   start(mode: SeatMode, seed = useGame.getState().seed) {
@@ -155,6 +208,7 @@ class Director {
   }
 
   pause() {
+    if (this.isOnline) return;
     // Once the run has ended there is nothing left to pause.
     if (this.session?.state.finished) return;
     if (this.phases.go("paused")) this.pad.releaseAll();
@@ -167,6 +221,7 @@ class Director {
   }
 
   togglePause() {
+    if (this.isOnline) return useGame.setState((s) => ({ menuOpen: !s.menuOpen }));
     if (this.phases.phase === "paused") this.resume();
     else this.pause();
   }
@@ -207,9 +262,10 @@ class Director {
 
     if (phase === "countdown") {
       const before = Math.ceil(this.countdownLeft);
-      // A slow first frame must not swallow the countdown.
-      this.countdownLeft -= Math.min(dt, 0.1);
-      const now = Math.ceil(this.countdownLeft);
+      // Online everyone counts to the same server time. Alone, a slow first frame must not swallow the countdown.
+      if (this.startAt) this.countdownLeft = (this.startAt - serverNow()) / 1000;
+      else this.countdownLeft -= Math.min(dt, 0.1);
+      const now = Math.min(COUNTDOWN_S, Math.ceil(this.countdownLeft));
       if (now < before) {
         audio.countdown(now);
         useGame.setState({ countdown: Math.max(0, now) });
@@ -224,6 +280,12 @@ class Director {
       if (session.state.finished) {
         this.endIn -= dt;
         if (this.endIn <= 0) this.finish(session);
+      }
+      const { mode } = useGame.getState();
+      this.beatIn -= dt;
+      if (this.isOnline && this.beatIn <= 0 && mode !== "all" && mode !== "watch") {
+        this.beatIn = NET.heartbeatMs / 1000;
+        this.pad.heartbeat(mode);
       }
       this.hudIn -= dt;
       if (this.hudIn <= 0) {
@@ -257,9 +319,9 @@ class Director {
     const result = session.result();
     if (!result || !this.phases.go("results")) return;
     const { best, mode } = useGame.getState();
-    const newBest = mode !== "watch" && result.score > best;
+    const newBest = !this.isOnline && mode !== "watch" && result.score > best;
     if (newBest) storage.set(BEST_KEY, String(result.score));
-    useGame.setState({ result, newBest, best: newBest ? result.score : best, toasts: [] });
+    useGame.setState({ result, newBest, best: newBest ? result.score : best, toasts: [], menuOpen: false });
   }
 
   private readHud(): Hud | null {

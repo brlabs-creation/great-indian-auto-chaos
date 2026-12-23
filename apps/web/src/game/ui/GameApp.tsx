@@ -3,10 +3,14 @@
 import dynamic from "next/dynamic";
 import { Component, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { director } from "../director";
+import { useOnline } from "../online/store";
 import { useGame } from "../store";
 import { ControlPads } from "./ControlPads";
 import { DevPanel } from "./DevPanel";
 import { Hud } from "./Hud";
+import { Lobby } from "./Lobby";
+import { CrewMenu } from "./CrewMenu";
+import { Connecting, LostScreen, Reconnecting } from "./NetStatus";
 import { Countdown, FaultScreen, Loading, PauseMenu, Results, RotatePrompt } from "./Overlays";
 import { RoleSelect } from "./RoleSelect";
 
@@ -48,13 +52,17 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-export function GameApp({ road, dev }: { road: string | null; dev: boolean }) {
+export function GameApp({ road, invite, dev }: { road: string | null; invite: string | null; dev: boolean }) {
   const phase = useGame((s) => s.phase);
   const mode = useGame((s) => s.mode);
   const fault = useGame((s) => s.fault);
   const calm = useGame((s) => s.calm);
   const result = useGame((s) => s.result);
   const announcement = useGame((s) => s.announcement);
+  const menuOpen = useGame((s) => s.menuOpen);
+  const link = useOnline((s) => s.link);
+  const room = useOnline((s) => s.room);
+  const [practice, setPractice] = useState(road !== null);
   const upright = useMedia(UPRIGHT_PHONE);
   const [stayUpright, setStayUpright] = useState(false);
   const inRun = phase === "countdown" || phase === "playing" || phase === "paused";
@@ -110,13 +118,17 @@ export function GameApp({ road, dev }: { road: string | null; dev: boolean }) {
         </SceneBoundary>
       )}
       {(phase === "boot" || phase === "loading") && !fault && <Loading />}
-      {phase === "role_select" && <RoleSelect dev={dev} />}
+      {phase === "role_select" && (link === "off" || link === "connecting") && (practice ? <RoleSelect dev={dev} onBack={() => setPractice(false)} /> : <CrewMenu invite={invite} onPractice={() => setPractice(true)} />)}
+      {phase === "role_select" && link === "connecting" && <Connecting />}
+      {phase === "role_select" && (link === "online" || link === "reconnecting") && room && <Lobby room={room} />}
       {inRun && !askToTurn && <Hud />}
       {inRun && !askToTurn && phase !== "paused" && <ControlPads mode={mode} />}
       {phase === "countdown" && !askToTurn && <Countdown />}
-      {phase === "paused" && !askToTurn && <PauseMenu />}
+      {(phase === "paused" || (menuOpen && inRun)) && !askToTurn && <PauseMenu />}
       {phase === "results" && result && <Results result={result} />}
       {askToTurn && <RotatePrompt onStay={() => setStayUpright(true)} />}
+      {link === "reconnecting" && <Reconnecting />}
+      {link === "lost" && <LostScreen />}
       {dev && <DevPanel />}
       {fault && <FaultScreen fault={fault} />}
       <p className="sr-only" aria-live="polite">

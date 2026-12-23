@@ -6,5 +6,5 @@ export default defineConfig([
   ...next,
   ...typescript,
   { settings: { next: { rootDir: "apps/web" }, react: { version: "19" } } },
-  globalIgnores(["**/.next/**", "**/node_modules/**", "**/next-env.d.ts", "**/test-results/**", ".local/**"]),
+  globalIgnores(["**/.next*/**", "**/dist/**", "**/node_modules/**", "**/next-env.d.ts", "**/test-results/**", ".local/**"]),
 ]);

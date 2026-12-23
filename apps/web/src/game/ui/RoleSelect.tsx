@@ -7,17 +7,9 @@ import { director } from "../director";
 import { useGame, type SeatMode } from "../store";
 import { JellyIcon } from "./JellyIcon";
 import { ROLE_COPY } from "./copy";
+import { goLandscape } from "./screen";
 
-/** Phones start in fullscreen landscape where the browser allows it. iPhones refuse, and get the rotate prompt. */
-async function goLandscape() {
-  if (!matchMedia("(pointer: coarse)").matches) return;
-  try {
-    await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-    await (screen.orientation as ScreenOrientation & { lock?(o: string): Promise<void> }).lock?.("landscape");
-  } catch {}
-}
-
-export function RoleSelect({ dev }: { dev: boolean }) {
+export function RoleSelect({ dev, onBack }: { dev: boolean; onBack: () => void }) {
   const [mode, setMode] = useState<SeatMode>(() => useGame.getState().mode);
   const best = useGame((s) => s.best);
   const choose = (m: SeatMode) => {
@@ -62,6 +54,9 @@ export function RoleSelect({ dev }: { dev: boolean }) {
         </fieldset>
         <button type="submit" className="btn btn-main mt-4 w-full short:mt-2 short:min-h-12">
           Start the auto
+        </button>
+        <button type="button" className="btn mt-3 w-full bg-white! short:mt-2" onClick={onBack}>
+          Play with friends instead
         </button>
         {best > 0 && <p className="mt-3 text-center text-sm font-semibold text-ink-soft short:mt-2">Your best score: {best.toLocaleString("en-IN")}</p>}
       </form>

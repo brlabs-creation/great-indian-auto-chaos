@@ -1,0 +1,161 @@
+"use client";
+
+import { ROLES, type Role } from "@auto-chaos/game-core";
+import { NET } from "@auto-chaos/shared";
+import { Check, Crown, Share2, X } from "lucide-react";
+import { useState } from "react";
+import { audio } from "../audio/engine";
+import { director } from "../director";
+import { online } from "../online/client";
+import { me, useOnline, type CrewMember, type Room } from "../online/store";
+import { JellyIcon } from "./JellyIcon";
+import { PingChip, useSecondsLeft } from "./NetStatus";
+import { ROLE_COPY } from "./copy";
+import { ACTION_ERROR } from "./netCopy";
+import { goLandscape } from "./screen";
+
+function InviteButton({ code }: { code: string }) {
+  const [note, setNote] = useState("");
+  const invite = async () => {
+    const url = `${location.origin}/play?room=${code}`;
+    try {
+      if (matchMedia("(pointer: coarse)").matches && navigator.share) await navigator.share({ title: "The Great Indian Auto Chaos", text: `Get in the auto! Room ${code}`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setNote("Link copied");
+      }
+    } catch (error) {
+      // Closing the share sheet is not a failure.
+      if ((error as Error).name !== "AbortError") setNote("Read out the code");
+    }
+  };
+  return (
+    <button type="button" className="btn btn-ink shrink-0 px-3.5!" onClick={invite}>
+      {note === "Link copied" ? <Check aria-hidden="true" className="size-5" /> : <Share2 aria-hidden="true" className="size-5" />}
+      <span role="status">{note || "Invite"}</span>
+    </button>
+  );
+}
+
+function AwayLabel({ until }: { until: number }) {
+  return <>Reconnecting, {useSecondsLeft(until, true)} s</>;
+}
+
+function Seat({ role, who, mine, canFree }: { role: Role; who: CrewMember | undefined; mine: boolean; canFree: boolean }) {
+  const copy = ROLE_COPY[role];
+  const taken = who !== undefined && !mine;
+  return (
+    <li className="relative">
+      <button
+        type="button"
+        disabled={taken}
+        aria-pressed={mine}
+        onClick={() => {
+          audio.unlock();
+          audio.tap();
+          void online.ask(mine ? "release_role" : "claim_role", mine ? {} : { role });
+        }}
+        className={`flex size-full items-center gap-3 rounded-2xl border-3 p-2.5 text-left transition-colors short:gap-2 short:p-1.5 ${mine ? "border-(--role) bg-white" : taken ? "border-transparent bg-ink/8" : "cursor-pointer border-dashed border-ink/30 bg-white/60 hover:bg-white"}`}
+        style={{ "--role": copy.color } as React.CSSProperties}
+      >
+        <JellyIcon role={role} className={`size-12 short:size-9 ${who ? "" : "opacity-55"}`} />
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-lg leading-tight font-bold short:text-base">{copy.name}</span>
+          <span className="block truncate text-sm leading-snug text-ink-soft short:text-xs">
+            {!who ? "Free. Tap to sit here" : who.status === "away" ? <AwayLabel until={who.graceEndsAt} /> : `${who.name}${mine ? " (you)" : ""}`}
+          </span>
+        </span>
+        {who?.ready && (
+          <span className="grid size-8 shrink-0 place-content-center rounded-full bg-teal text-white short:size-6">
+            <Check aria-hidden="true" className="size-5 short:size-4" strokeWidth={3} />
+            <span className="sr-only">Ready</span>
+          </span>
+        )}
+      </button>
+      {canFree && taken && !who.ready && (
+        <button type="button" aria-label={`Free the ${copy.name} seat`} className="absolute top-1/2 right-1 grid size-11 -translate-y-1/2 cursor-pointer place-content-center rounded-full text-ink-soft hover:bg-white" onClick={() => void online.ask("assign_role", { playerId: who.id, role: null })}>
+          <X aria-hidden="true" className="size-5" />
+        </button>
+      )}
+    </li>
+  );
+}
+
+function statusLine(room: Room, mine: CrewMember | undefined): string {
+  const here = room.crew.length;
+  const host = room.crew.find((p) => p.id === room.hostId);
+  if (here < NET.crewSize) return `${here} of ${NET.crewSize} here. Share the code to fill the auto.`;
+  if (!mine?.role) return "Pick a seat to get going.";
+  if (!mine.ready) return "Everyone is here. Say when you are ready.";
+  if (room.phase === "ready") return room.hostId === room.meId ? "All set. Start when you like." : `All set. Waiting for ${host?.name ?? "the host"} to start.`;
+  const slow = room.crew.filter((p) => !p.ready).map((p) => p.name);
+  return `Waiting for ${slow.join(" and ")}.`;
+}
+
+/** The waiting room. Everything on it comes from the server, so all four players see the same thing. */
+export function Lobby({ room }: { room: Room }) {
+  const actionError = useOnline((s) => s.actionError);
+  const mine = me(room);
+  const host = room.hostId === room.meId;
+  const standing = room.crew.filter((p) => !p.role);
+  return (
+    <div className="safe absolute inset-0 flex items-end justify-center landscape:items-center landscape:justify-end lg:pr-12!">
+      <section aria-label="Crew room" className="board anim-rise grid max-h-full w-full max-w-lg gap-3 overflow-y-auto p-5 landscape:w-[58%] short:gap-2 short:p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h1 className="text-sm leading-none font-semibold text-ink-soft">Room code</h1>
+            <p className="font-display text-4xl leading-none font-extrabold tracking-[0.12em] text-pink-deep select-text short:text-3xl">{room.code}</p>
+          </div>
+          <InviteButton code={room.code} />
+        </div>
+
+        <ul className="grid gap-2 short:grid-cols-2 short:gap-1.5" aria-label="Seats">
+          {ROLES.map((role) => {
+            const who = room.crew.find((p) => p.role === role);
+            return <Seat key={role} role={role} who={who} mine={who !== undefined && who.id === room.meId} canFree={host} />;
+          })}
+        </ul>
+
+        {standing.length > 0 && (
+          <p className="text-sm font-semibold text-ink-soft">
+            Still choosing: {standing.map((p) => (p.id === room.meId ? "you" : p.name)).join(", ")}
+          </p>
+        )}
+        <p role="status" className={actionError ? "rounded-xl bg-danger px-3 py-1.5 font-semibold text-white" : "font-semibold"}>
+          {actionError ? ACTION_ERROR[actionError] : statusLine(room, mine)}
+        </p>
+
+        <p className="hidden text-sm font-semibold text-ink-soft pointer-coarse:portrait:block">Turn your phone sideways before the start. You see more road that way.</p>
+        <div className={`grid gap-2.5 ${host ? "grid-cols-2" : ""}`}>
+          <button
+            type="button"
+            className={`btn ${mine?.ready ? "bg-white!" : "btn-main short:min-h-12"}`}
+            disabled={!mine?.role}
+            onClick={() => {
+              void goLandscape();
+              void online.ask("ready", { ready: !mine?.ready });
+            }}
+          >
+            {mine?.ready ? "Not ready" : "I am ready"}
+          </button>
+          {host && (
+            <button type="button" className={`btn ${mine?.ready ? "btn-main short:min-h-12" : "btn-ink"}`} disabled={room.phase !== "ready"} onClick={() => void online.ask("start")}>
+              Start the auto
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span className="flex min-w-0 items-center gap-1.5 font-semibold text-ink-soft">
+            <Crown aria-hidden="true" className="size-4 shrink-0" />
+            <span className="truncate">{host ? "You are the host" : `Host: ${room.crew.find((p) => p.id === room.hostId)?.name ?? "nobody"}`}</span>
+          </span>
+          <PingChip />
+          <button type="button" className="min-h-11 cursor-pointer px-2 font-semibold underline underline-offset-4" onClick={() => director.leaveRoom()}>
+            Leave
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

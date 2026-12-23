@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { director } from "../director";
 import { useGame, type Fault, type Quality } from "../store";
+import { online } from "../online/client";
+import { me, useOnline } from "../online/store";
 import { JellyIcon } from "./JellyIcon";
 import { ROLE_COPY } from "./copy";
 
@@ -57,16 +59,17 @@ function Panel({ label, children, wide = false }: { label: string; children: Rea
 
 export function PauseMenu() {
   const { muted, volume, calm, quality } = useGame();
+  const live = useOnline((s) => s.link !== "off");
   return (
-    <Panel label="Paused">
-      <h2 className="font-display text-3xl leading-none font-extrabold text-pink-deep">Chai break</h2>
-      <p className="mt-1 text-ink-soft">The run is paused.</p>
+    <Panel label={live ? "Menu" : "Paused"}>
+      <h2 className="font-display text-3xl leading-none font-extrabold text-pink-deep">{live ? "The auto is still moving" : "Chai break"}</h2>
+      <p className="mt-1 text-ink-soft">{live ? "Your crew needs you. An online run cannot be paused." : "The run is paused."}</p>
       <div className="mt-3 grid gap-2.5 short:grid-cols-2">
-        <button type="button" className="btn btn-main short:min-h-12" onClick={() => director.resume()}>
-          Keep going
+        <button type="button" className="btn btn-main short:min-h-12" onClick={() => (live ? director.togglePause() : director.resume())}>
+          {live ? "Back to the auto" : "Keep going"}
         </button>
-        <button type="button" className="btn btn-ink" onClick={() => director.toSeats()}>
-          Change seats
+        <button type="button" className="btn btn-ink" onClick={() => (live ? director.leaveRoom() : director.toSeats())}>
+          {live ? "Leave the crew" : "Change seats"}
         </button>
       </div>
       <div className="mt-4 grid gap-1 font-semibold short:mt-3">
@@ -97,7 +100,30 @@ const HEADLINE: Record<RunResult["reason"], [string, string]> = {
   time_up: ["Out of time!", "The dhaba has closed for the night."],
 };
 
+/** Online, another run needs everyone who is still here. */
+function CrewAgain() {
+  const room = useOnline((s) => s.room);
+  const here = room?.crew.filter((p) => p.status !== "gone") ?? [];
+  const agreed = here.filter((p) => p.ready).length;
+  const mine = me(room)?.ready ?? false;
+  return (
+    <div className="mt-4 grid grid-cols-2 gap-2.5 short:mt-2.5">
+      <button type="button" className="btn btn-main short:min-h-12 short:text-base" disabled={mine} onClick={() => void online.ask("again")}>
+        {mine ? <Check aria-hidden="true" className="size-6" /> : null}
+        {mine ? "You are in" : "Go again"}
+      </button>
+      <button type="button" className="btn btn-ink" onClick={() => director.leaveRoom()}>
+        Leave the crew
+      </button>
+      <p className="col-span-2 text-center text-sm font-semibold text-ink-soft" role="status">
+        {agreed} of {here.length} want another road.{here.length < 4 && " You will need a new friend for the empty seat."}
+      </p>
+    </div>
+  );
+}
+
 export function Results({ result }: { result: RunResult }) {
+  const live = useOnline((s) => s.link !== "off");
   const newBest = useGame((s) => s.newBest);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const [title, line] = HEADLINE[result.reason];
@@ -150,7 +176,7 @@ export function Results({ result }: { result: RunResult }) {
           </li>
         ))}
       </ul>
-      <div className="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-3 short:mt-2.5 short:grid-cols-4 short:gap-x-2">
+      {live ? <CrewAgain /> : <div className="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-3 short:mt-2.5 short:grid-cols-4 short:gap-x-2">
         <button type="button" className="btn btn-main col-span-2 short:col-span-1 short:min-h-12 short:px-1 short:text-sm" onClick={() => director.again(false)}>
           New road
         </button>
@@ -164,17 +190,18 @@ export function Results({ result }: { result: RunResult }) {
           {copied === "yes" ? <Check aria-hidden="true" className="size-5" /> : <LinkIcon aria-hidden="true" className="size-5" />}
           <span role="status">{copied === "yes" ? "Link copied" : copied === "failed" ? `Road ${result.seed}` : "Copy link"}</span>
         </button>
-      </div>
+      </div>}
     </Panel>
   );
 }
 
 export function RotatePrompt({ onStay }: { onStay: () => void }) {
+  const live = useOnline((s) => s.link !== "off");
   return (
     <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 bg-ink p-8 text-center text-white" role="dialog" aria-label="Turn your phone">
       <Smartphone aria-hidden="true" className="anim-tilt size-24 text-marigold" strokeWidth={1.6} />
       <h2 className="font-display text-3xl leading-tight font-extrabold">Turn your phone sideways</h2>
-      <p className="max-w-xs text-lg">You see much more of the road that way. The run is waiting for you.</p>
+      <p className="max-w-xs text-lg">You see much more of the road that way. {live ? "Hurry, your crew is already moving." : "The run is waiting for you."}</p>
       <button type="button" className="btn mt-2" onClick={onStay}>
         Play upright anyway
       </button>

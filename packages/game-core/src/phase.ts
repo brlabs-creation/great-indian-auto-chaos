@@ -4,9 +4,10 @@ export type Phase = (typeof PHASES)[number];
 const NEXT: Record<Phase, readonly Phase[]> = {
   boot: ["loading"],
   loading: ["role_select"],
-  role_select: ["countdown"],
+  // An online player can come back in the middle of a match, or lose it.
+  role_select: ["countdown", "playing"],
   countdown: ["playing", "paused", "role_select"],
-  playing: ["paused", "results"],
+  playing: ["paused", "results", "role_select"],
   paused: ["countdown", "role_select"],
   results: ["countdown", "role_select"],
 };

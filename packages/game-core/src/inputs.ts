@@ -1,6 +1,6 @@
 import { ABILITIES, ROLES, type AbilityId, type Role, type RoleInputs, type Side } from "./types";
 
-/** One message from one player. A Colyseus client will send exactly this shape. */
+/** One message from one player, with the sender filled in by whoever received it. */
 export type InputEnvelope<R extends Role = Role> = {
   playerId: string;
   role: R;
@@ -8,7 +8,7 @@ export type InputEnvelope<R extends Role = Role> = {
   input: RoleInputs[R];
 };
 
-export type InputRejection = "not_role_owner" | "stale_sequence" | "bad_payload" | "wrong_phase";
+export type InputRejection = "not_role_owner" | "stale_sequence" | "bad_payload" | "wrong_phase" | "rate_limited";
 
 /** The merged controls the simulation reads each tick. Held values persist, one-shot values are consumed. */
 export type Controls = {
@@ -86,7 +86,7 @@ export function clearOneShots(c: Controls): void {
   c.activate = false;
 }
 
-/** Who owns which role. The local slice and the future server both use this to accept or reject inputs. */
+/** Who owns which role. Local practice and the game server both use this to accept or reject inputs. */
 export class SeatMap {
   private owners = new Map<Role, string>();
   private lastSeq = new Map<Role, number>();
@@ -109,13 +109,18 @@ export class SeatMap {
     return this.owners.delete(role);
   }
 
+  /** The last sequence number used for a role, or -1. */
+  seqOf(role: Role): number {
+    return this.lastSeq.get(role) ?? -1;
+  }
+
   ownerOf(role: Role): string | undefined {
     return this.owners.get(role);
   }
 
   accept(controls: Controls, message: InputEnvelope): InputRejection | null {
     if (this.owners.get(message.role) !== message.playerId) return "not_role_owner";
-    if (!Number.isInteger(message.seq) || message.seq <= (this.lastSeq.get(message.role) ?? -1)) return "stale_sequence";
+    if (!Number.isInteger(message.seq) || message.seq <= this.seqOf(message.role)) return "stale_sequence";
     const input = parseRoleInput(message.role, message.input);
     if (!input) return "bad_payload";
     this.lastSeq.set(message.role, message.seq);
