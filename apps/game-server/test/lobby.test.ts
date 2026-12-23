@@ -62,10 +62,12 @@ describe("lobby", () => {
   });
 
   it("passes the host role on when the host leaves", async () => {
-    const [host, next, , last] = await joinCrew(server);
+    const [host, ...friends] = await joinCrew(server);
+    // The friends join at the same moment, so the server decides who was first.
+    const next = [...friends].sort((a, b) => a.me.order - b.me.order)[0]!;
     await host!.room.leave();
-    await until("new host", () => last!.state.hostId === next!.id);
-    expect(last!.state.players.size).toBe(3);
+    await until("new host", () => friends.every((p) => p.state.hostId === next.id));
+    expect(next.state.players.size).toBe(3);
   });
 
   it("gives everyone the same start time", async () => {
