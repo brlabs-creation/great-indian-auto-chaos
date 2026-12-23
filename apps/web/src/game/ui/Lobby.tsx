@@ -44,12 +44,12 @@ function CrewName({ name, host }: { name: string; host: boolean }) {
   if (!host || draft === null)
     return (
       <div className="order-1 flex w-full min-w-0 items-center justify-between gap-2 short:order-none short:w-0 short:flex-1">
-        <p className="min-w-0 truncate font-display text-xl leading-tight font-bold short:text-lg">
+        <p className="line-clamp-2 min-w-0 font-display text-xl leading-tight font-bold wrap-break-word short:text-base short:leading-none">
           <span className="sr-only">Crew name: </span>
           {name}
         </p>
         {host && (
-          <button type="button" className="flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-2 text-sm font-semibold underline underline-offset-4" onClick={() => setDraft(name)}>
+          <button type="button" className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2 text-sm short:-mx-1 short:px-0 font-semibold underline underline-offset-4" onClick={() => setDraft(name)}>
             <Pencil aria-hidden="true" className="size-4" />
             <span className="short:sr-only">Rename crew</span>
           </button>
@@ -100,9 +100,12 @@ function Seat({ role, who, mine, canFree }: { role: Role; who: CrewMember | unde
       >
         <JellyIcon role={role} look={who?.look} className={`size-12 short:size-9 ${who ? "" : "opacity-55"}`} />
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-lg leading-tight font-bold short:text-base">{copy.name}</span>
+          <span className="block font-display text-lg leading-tight font-bold short:text-base">
+            {copy.name}
+            {!who && <span className="sr-only">, free seat</span>}
+          </span>
           <span className="block truncate text-sm leading-snug text-ink-soft short:text-xs">
-            {!who ? "Free. Tap to sit here" : who.status === "away" ? <AwayLabel until={who.graceEndsAt} /> : `${who.name}${mine ? " (you)" : ""}`}
+            {!who ? copy.brief : who.status === "away" ? <AwayLabel until={who.graceEndsAt} /> : `${who.name}${mine ? " (you)" : ""}`}
           </span>
         </span>
         {who?.ready && (
@@ -141,11 +144,11 @@ export function Lobby({ room }: { room: Room }) {
   const standing = room.crew.filter((p) => !p.role);
   return (
     <div className="safe absolute inset-0 flex items-end justify-center landscape:items-center landscape:justify-end lg:pr-12!">
-      <section aria-label="Crew room" className="board anim-rise grid max-h-full w-full max-w-lg gap-3 overflow-y-auto p-5 landscape:w-[58%] short:gap-2 short:p-3">
+      <section aria-label="Crew room" className="board anim-rise grid max-h-full w-full max-w-lg grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-5 landscape:w-[58%] short:gap-2 short:p-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div>
             <h1 className="text-sm leading-none font-semibold text-ink-soft">Room code</h1>
-            <p className="font-display text-4xl leading-none font-extrabold tracking-[0.12em] text-pink-deep select-text short:text-3xl">{room.code}</p>
+            <p className="font-display text-4xl leading-none font-extrabold tracking-[0.12em] text-pink-deep select-text short:text-3xl short:max-[720px]:text-2xl">{room.code}</p>
           </div>
           <CrewName name={room.crewName} host={host} />
           <InviteButton code={room.code} />
@@ -157,7 +160,7 @@ export function Lobby({ room }: { room: Room }) {
           </p>
         )}
 
-        <ul className="grid gap-2 short:grid-cols-2 short:gap-1.5" aria-label="Seats">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 short:grid-cols-2 short:gap-1.5" aria-label="Seats">
           {ROLES.map((role) => {
             const who = room.crew.find((p) => p.role === role);
             return <Seat key={role} role={role} who={who} mine={who !== undefined && who.id === room.meId} canFree={host} />;
@@ -193,13 +196,13 @@ export function Lobby({ room }: { room: Room }) {
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 text-sm">
+        <div className="flex items-center justify-between gap-1.5 text-sm">
           <span className="flex min-w-0 items-center gap-1.5 font-semibold text-ink-soft">
             <Crown aria-hidden="true" className="size-4 shrink-0" />
-            <span className="truncate">{host ? "You are the host" : `Host: ${room.crew.find((p) => p.id === room.hostId)?.name ?? "nobody"}`}</span>
+            <span className="truncate">{host ? "Host: you" : `Host: ${room.crew.find((p) => p.id === room.hostId)?.name ?? "nobody"}`}</span>
           </span>
           <PingChip />
-          <button type="button" className="min-h-11 shrink-0 cursor-pointer px-2 font-semibold whitespace-nowrap underline underline-offset-4" onClick={() => setLesson(true)}>
+          <button type="button" className="min-h-11 shrink-0 cursor-pointer px-1 font-semibold whitespace-nowrap underline underline-offset-4" onClick={() => setLesson(true)}>
             How to play
           </button>
           <button type="button" className="min-h-11 cursor-pointer px-2 font-semibold underline underline-offset-4" onClick={() => director.leaveRoom()}>

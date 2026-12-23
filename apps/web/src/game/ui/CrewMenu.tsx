@@ -115,7 +115,7 @@ export function CrewMenu({ invite, challenge, campaign, learn, onPractice }: Ent
 
   return (
     <div className="safe absolute inset-0 flex items-end justify-center landscape:items-center landscape:justify-end lg:pr-12!">
-      <div className="board anim-rise grid max-h-full w-full max-w-md gap-4 overflow-y-auto p-5 landscape:w-[54%] short:gap-2.5 short:p-3.5">
+      <div className="board anim-rise grid max-h-full w-full max-w-md grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto p-5 landscape:w-[54%] short:gap-2.5 short:p-3.5">
         <h1 className="font-display text-[2rem] leading-none font-extrabold text-pink-deep short:text-2xl">{invited ? "Your seat is waiting" : challenge ? `Beat ${challenge.crewName}` : "Get your crew"}</h1>
         {challenge && !invited && (
           <p className="-mt-2 font-semibold text-ink-soft short:-mt-1 short:text-sm">
@@ -134,7 +134,7 @@ export function CrewMenu({ invite, challenge, campaign, learn, onPractice }: Ent
         <LookPicker />
         {invited ? enter : make}
         {error && (
-          <p id="join-error" role="alert" className="rounded-xl bg-danger px-3 py-2 font-semibold text-white">
+          <p key={error} ref={(el) => el?.scrollIntoView({ block: "center" })} id="join-error" role="alert" className="rounded-xl bg-danger px-3 py-2 font-semibold text-white">
             {error}
           </p>
         )}

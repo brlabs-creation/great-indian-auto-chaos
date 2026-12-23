@@ -19,6 +19,7 @@ export default function Home() {
           <div className="board p-5 short:p-4 lg:p-8">
             <h1 className="font-display text-[clamp(2.1rem,4.6vw,4.5rem)] leading-[0.95] font-extrabold text-balance text-pink-deep short:text-3xl">The Great Indian Auto Chaos</h1>
             <p className="mt-2 text-xl font-semibold short:mt-1 short:text-base lg:mt-4 lg:text-2xl">One auto. Four friends. Zero coordination.</p>
+            <p className="mt-1.5 text-lg leading-snug text-pretty text-ink-soft short:text-sm">Get to the dhaba with the jelly still on the roof.</p>
             <PlayLink entry="hero" className="btn btn-main mt-4 w-full short:mt-3 short:min-h-12 lg:mt-6">
               Play with friends
             </PlayLink>

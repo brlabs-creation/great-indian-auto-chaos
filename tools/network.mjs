@@ -100,8 +100,8 @@ const checks = {
     await host.getByRole("alert", { name: "Reconnecting" }).waitFor({ state: "detached" });
     await host.getByText("Asha (you)").waitFor();
     await host.getByRole("button", { name: "Leave", exact: true }).click();
-    await friend.getByText("You are the host").waitFor();
-    await button(friend, /^Driver\s*Free/).waitFor();
+    await friend.getByText("Host: you").waitFor();
+    await button(friend, /^Driver.*free seat/).waitFor();
   },
 
   async "a seat that cannot be held: autopilot takes over, both sides are told"() {

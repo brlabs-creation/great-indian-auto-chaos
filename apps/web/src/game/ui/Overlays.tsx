@@ -237,6 +237,7 @@ export function Results({ result }: { result: RunResult }) {
           </span>
         </p>
       </div>
+      {live && versus && <Versus versus={versus} />}
       <dl className="mt-3 grid grid-cols-4 gap-2 border-y-2 border-dashed border-ink/20 py-2 text-center short:mt-2 short:py-1">
         {facts.map(([k, v]) => (
           <div key={k} className="flex flex-col-reverse">
@@ -248,15 +249,14 @@ export function Results({ result }: { result: RunResult }) {
       <ul className="mt-3 grid gap-2 short:mt-2 short:grid-cols-2 short:gap-1.5">
         {crewAwards(result).map((a) => (
           <li key={a.role} className="flex items-center gap-2.5">
-            <JellyIcon role={a.role} className="size-11 short:size-8" />
-            <span>
-              <span className="block font-display leading-tight font-bold short:text-sm">{a.title}{names[a.role] ? <span className="font-sans font-semibold text-ink-soft">{` · ${names[a.role]}`}</span> : null}</span>
-              <span className="block text-sm leading-tight text-ink-soft short:text-xs">{a.detail}</span>
+            <JellyIcon role={a.role} className="size-11 short:size-7" />
+            <span className="min-w-0">
+              <span className="block font-display leading-tight font-bold short:text-sm">{a.title}{names[a.role] ? <span className="font-sans font-semibold text-ink-soft short:block short:truncate"><span className="short:hidden"> · </span>{names[a.role]}</span> : null}</span>
+              <span className="block text-sm leading-tight text-ink-soft short:hidden">{a.detail}</span>
             </span>
           </li>
         ))}
       </ul>
-      {live && versus && <Versus versus={versus} />}
       {live ? <><Challenge /><CrewAgain /></> : <div className="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-3 short:mt-2.5 short:grid-cols-4 short:gap-x-2">
         <button type="button" className="btn btn-main col-span-2 short:col-span-1 short:min-h-12 short:px-1 short:text-sm" onClick={() => director.again(false)}>
           New road

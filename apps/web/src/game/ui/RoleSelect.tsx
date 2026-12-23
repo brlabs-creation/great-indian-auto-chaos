@@ -17,7 +17,7 @@ export function RoleSelect({ dev, onBack }: { dev: boolean; onBack: () => void }
     audio.tap();
     setMode(m);
   };
-  const option = (m: SeatMode, name: string, detail: string, icon: React.ReactNode, color: string) => (
+  const option = (m: SeatMode, name: string, detail: string, icon: React.ReactNode, color: string, brief?: string) => (
     <label
       key={m}
       className="flex cursor-pointer items-center gap-3 rounded-2xl border-3 border-transparent bg-white/70 p-2.5 transition-colors has-checked:border-(--role) has-checked:bg-white has-focus-visible:outline-4 has-focus-visible:outline-marigold short:gap-2 short:p-1.5"
@@ -27,7 +27,7 @@ export function RoleSelect({ dev, onBack }: { dev: boolean; onBack: () => void }
       {icon}
       <span className="min-w-0">
         <span className="block font-display text-lg leading-tight font-bold short:text-base">{name}</span>
-        <span className="block text-sm leading-snug text-ink-soft short:text-xs">{detail}</span>
+        <span className="block text-sm leading-snug text-ink-soft short:text-xs">{brief ? <><span className="short:hidden">{detail}</span><span className="hidden short:inline">{brief}</span></> : detail}</span>
       </span>
     </label>
   );
@@ -46,7 +46,7 @@ export function RoleSelect({ dev, onBack }: { dev: boolean; onBack: () => void }
         <p className="mt-1 mb-3 text-ink-soft short:mb-2 short:text-sm">Autopilot takes the seats you leave empty.</p>
         <fieldset className="grid gap-2 short:grid-cols-2 short:gap-1.5">
           <legend className="sr-only">Seat</legend>
-          {ROLES.map((r) => option(r, ROLE_COPY[r].name, ROLE_COPY[r].job, <JellyIcon role={r} className="size-12 short:size-9" />, ROLE_COPY[r].color))}
+          {ROLES.map((r) => option(r, ROLE_COPY[r].name, ROLE_COPY[r].job, <JellyIcon role={r} className="size-12 short:size-9" />, ROLE_COPY[r].color, ROLE_COPY[r].brief))}
           <div className="short:col-span-2">
             {option("all", "All four seats", "Total chaos: one keyboard, or friends sharing one screen.", <span className="grid size-12 shrink-0 grid-cols-2 short:size-9">{ROLES.map((r) => <JellyIcon key={r} role={r} className="size-6 short:size-4.5" />)}</span>, "var(--color-pink)")}
           </div>

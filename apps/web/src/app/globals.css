@@ -17,6 +17,7 @@
   --color-navigator: #6fd32f;
   --color-jelly: #9a5cff;
   --color-chaos: #ff6a1f;
+  --text-xs: 0.8125rem;
   --font-sans: "Mukta", system-ui, sans-serif;
   --font-display: "Baloo 2 Variable", "Mukta", system-ui, sans-serif;
   --ease-pop: cubic-bezier(0.2, 1.4, 0.4, 1);
@@ -35,6 +36,9 @@ html {
   outline: 4px solid var(--color-marigold);
   outline-offset: 3px;
 }
+
+/* Boards take focus so screen readers start there. The board itself is the visible cue. */
+.board:focus-visible { outline: none; }
 
 /* The game page never scrolls, zooms, selects or bounces. */
 .game-root {
@@ -115,17 +119,17 @@ html {
 @media (hover: hover) and (pointer: fine) {
   .pad kbd { display: block; font: 700 0.6875rem/1.2 var(--font-sans); background: rgb(18 8 41 / 0.78); color: #fff; border-radius: 5px; padding: 1px 6px; }
 }
-.pad-small { --pad-size: 68px; border-radius: 17px; font-size: 0.75rem; }
+.pad-small { --pad-size: 68px; border-radius: 17px; font-size: 0.8125rem; }
 @media (min-width: 1000px) and (min-height: 600px) {
   .pad { --pad-size: 104px; font-size: 1rem; }
   .pad-small { --pad-size: 84px; font-size: 0.8125rem; }
 }
 @media (max-width: 740px) and (orientation: landscape) {
-  .pad-small { --pad-size: 57px; border-radius: 15px; font-size: 0.6875rem; }
+  .pad-small { --pad-size: 57px; border-radius: 15px; font-size: 0.75rem; }
   .pad-row { gap: 6px !important; }
 }
 @media (max-width: 420px) {
-  .pad-small { --pad-size: 58px; font-size: 0.6875rem; }
+  .pad-small { --pad-size: 58px; font-size: 0.75rem; }
 }
 
 .board { background: var(--color-cream); border-radius: 22px; box-shadow: 0 8px 0 rgb(18 8 41 / 0.35); }
