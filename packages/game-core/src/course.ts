@@ -98,12 +98,14 @@ export function createCourse(seed: string): Course {
 
   const addHazard = (kind: HazardKind, s: number, x: number, branch: Branch) => {
     const h: Hazard = { id: 0, kind, s, x, branch, closing: 1, ...SHAPE[kind] };
-    if (kind === "traffic") {
-      const oncoming = x > 0;
-      h.vehicle = rng.pick<VehicleKind>(oncoming ? ["car", "truck"] : ["truck", "tractor", "car"]);
-      h.closing = oncoming ? 1.4 : 0.65;
-    }
+    if (kind === "traffic") makeTraffic(h);
     hazards.push(h);
+  };
+  const makeTraffic = (h: Hazard) => {
+    const oncoming = h.x > 0;
+    Object.assign(h, { kind: "traffic", ...SHAPE.traffic });
+    h.vehicle = rng.pick<VehicleKind>(oncoming ? ["car", "truck"] : ["truck", "tractor", "car"]);
+    h.closing = oncoming ? 1.4 : 0.65;
   };
   const addDrops = (from: number, x: number, branch: Branch, count: number, high = false) => {
     for (let i = 0; i < count; i++) drops.push({ id: 0, s: from + i * 3, x, branch, high });
@@ -136,12 +138,12 @@ export function createCourse(seed: string): Course {
     if (count > 1 && rng.next() < 0.8) addDrops(s - (count - 1) * 1.5, open, branch, count);
   };
 
-  /** A vehicle's whole visible drive must stay on the main road and never pass through a barrier. */
+  /** A vehicle's whole visible drive must stay on the main road. Vehicles are kept far apart. */
   const trafficFits = (s: number, lane: number) => {
     const from = lane > 0 ? s - 12 : s - 46;
     const to = lane > 0 ? s + 52 : s + 12;
     if (forks.some((f) => to > f.start - 5 && from < f.end + 5)) return false;
-    return !hazards.some((h) => (h.kind === "barrier" || h.kind === "traffic") && h.x === lane && h.s > from - 50 && h.s < to);
+    return !hazards.some((h) => h.kind === "traffic" && Math.abs(h.s - s) < 110);
   };
 
   const inFork = (s: number) => forks.find((f) => s > f.start - 28 && s < f.end + 12);
@@ -160,7 +162,16 @@ export function createCourse(seed: string): Course {
     s += spacing + rng.range(-1.5, 4);
   }
 
-  // A barrier placed after a vehicle was approved may still sit on the vehicle's path. Swap it for a pothole.
+  // Every road gets at least three vehicles. Side-lane hazards that have room for one are promoted.
+  let vehicles = hazards.filter((h) => h.kind === "traffic").length;
+  for (const h of hazards) {
+    if (vehicles >= 3) break;
+    if (h.x === 0 || h.s < length * 0.15 || h.kind === "traffic" || !trafficFits(h.s, h.x)) continue;
+    makeTraffic(h);
+    vehicles++;
+  }
+
+  // A vehicle must never drive through a barrier, so barriers on its path become potholes.
   for (const t of hazards.filter((h) => h.kind === "traffic")) {
     const from = t.closing < 1 ? t.s - 46 : t.s - 12;
     const to = t.closing < 1 ? t.s + 12 : t.s + 52;

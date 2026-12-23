@@ -101,12 +101,10 @@ function World() {
 
 /** Measures real frame times and steps quality down once if the device cannot keep up. */
 function FrameMonitor() {
-  const { gl, setDpr } = useThree();
+  const setDpr = useThree((s) => s.setDpr);
   const box = useRef({ frames: 0, time: 0, worst: 0, slow: 0, dpr: 0 });
-  useFrame((_, delta) => {
+  useFrame(({ gl }, delta) => {
     const b = box.current;
-    // Counted by hand because post-processing draws several passes per frame.
-    gl.info.autoReset = false;
     const { calls, triangles } = gl.info.render;
     gl.info.reset();
     if (delta > 0.5) return;
@@ -140,6 +138,8 @@ export default function GameCanvas() {
       gl={{ antialias: true, powerPreference: "high-performance", toneMapping: NeutralToneMapping }}
       camera={{ fov: 46, near: 0.3, far: 600, position: [4, 3, 7] }}
       onCreated={({ gl }) => {
+        // FrameMonitor resets the counters, because post-processing draws several passes per frame.
+        gl.info.autoReset = false;
         const el = gl.domElement;
         el.setAttribute("aria-hidden", "true");
         el.addEventListener("webglcontextlost", (e) => {

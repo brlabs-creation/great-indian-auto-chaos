@@ -6,15 +6,14 @@ import { ROLE_COPY } from "@/game/ui/copy";
 export default function Home() {
   return (
     <main className="bg-cream">
-      <section className="relative flex min-h-svh flex-col overflow-hidden bg-[#8fd8f7] portrait:justify-start landscape:justify-center">
+      <section className="relative flex min-h-svh flex-col overflow-hidden bg-[#8fd8f7] portrait:justify-end landscape:justify-center">
         <picture>
           <source media="(orientation: portrait)" srcSet="/assets/images/hero-tall.webp" />
-          {/* eslint-disable-next-line @next/next/no-img-element -- art-directed crop per orientation, already compressed */}
-          <img src="/assets/images/hero-wide.webp" alt="A pink auto-rickshaw with a wobbling orange jelly on its roof and four jelly friends inside" fetchPriority="high" className="absolute inset-0 size-full object-cover object-[30%_60%] portrait:object-bottom" />
+          <img src="/assets/images/hero-wide.webp" alt="A pink auto-rickshaw with a wobbling orange jelly on its roof and four jelly friends inside" fetchPriority="high" className="absolute inset-0 size-full object-cover object-[30%_60%] portrait:object-[50%_0%]" />
         </picture>
-        <div className="relative w-full p-5 pt-8 landscape:ml-auto landscape:w-[50%] landscape:py-4 landscape:pr-[4vw] landscape:pl-2">
+        <div className="relative w-full p-5 pb-8 landscape:ml-auto landscape:w-[50%] landscape:py-4 landscape:pr-[4vw] landscape:pl-2">
           <div className="board p-5 short:p-4 lg:p-8">
-            <h1 className="font-display text-[clamp(2.1rem,4.6vw,4.5rem)] leading-[0.95] font-extrabold text-pink-deep short:text-3xl">The Great Indian Auto Chaos</h1>
+            <h1 className="font-display text-[clamp(2.1rem,4.6vw,4.5rem)] leading-[0.95] font-extrabold text-balance text-pink-deep short:text-3xl">The Great Indian Auto Chaos</h1>
             <p className="mt-2 text-xl font-semibold short:mt-1 short:text-base lg:mt-4 lg:text-2xl">One auto. Four friends. Zero coordination.</p>
             <Link href="/play" className="btn btn-main mt-4 w-full short:mt-3 short:min-h-12 lg:mt-6">
               Play now

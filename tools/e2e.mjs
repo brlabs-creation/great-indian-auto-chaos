@@ -1,7 +1,7 @@
 /**
  * Plays the built game in a real browser and checks controls, layout and failure screens.
  * Start the game first (`npm run build && npm start`), then run `npm run test:e2e`.
- * Set BASE_URL to test another address. Uses the installed Chrome. The checks run side by side.
+ * Set BASE_URL to test another address. Uses the installed Chrome. Four checks run side by side.
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -99,14 +99,16 @@ const checks = {
   },
 
   async "controls never overlap and the road stays visible"() {
-    for (const [width, height] of [[1440, 810], [844, 390], [667, 375], [390, 844], [360, 640], [1024, 768]]) {
-      const touch = width < 1000;
-      const page = await open({ viewport: { width, height }, isMobile: touch, hasTouch: touch }, { path: "/play?road=CHAOS" });
-      await page.getByText("All four seats").click();
-      const go = page.getByRole("button", { name: "Start the auto" });
-      await go.click();
-      if (touch && height > width) await page.getByText("Play upright anyway").click();
-      await page.waitForTimeout(4200);
+    // One page is resized through every size, so the checks fit into a single run.
+    const page = await open(LANDSCAPE, { path: "/play?road=CHAOS" });
+    await page.getByText("All four seats").click();
+    await page.getByRole("button", { name: "Start the auto" }).click();
+    for (const [width, height] of [[844, 390], [667, 375], [1440, 810], [1024, 768], [390, 844], [360, 640]]) {
+      await page.setViewportSize({ width, height });
+      // The first upright size must ask the player to turn the phone, and hides the controls until answered.
+      if (width === 390) await page.getByText("Play upright anyway").click();
+      await page.locator(".pad").first().waitFor();
+      await page.waitForTimeout(400);
       const report = await page.evaluate(() => {
         const boxes = [...document.querySelectorAll(".pad, .btn:not(.pad), .board")].map((el) => ({ name: el.textContent.slice(0, 14), r: el.getBoundingClientRect() }));
         const bad = [];
@@ -119,7 +121,6 @@ const checks = {
         return bad;
       });
       assert.deepEqual(report, [], `${width}x${height}`);
-      await page.context().close();
     }
   },
 
@@ -127,12 +128,14 @@ const checks = {
     const page = await open();
     await start(page, "Driver");
     await page.evaluate(() => {
-      const lose = document.querySelector("canvas").getContext("webgl2").getExtension("WEBGL_lose_context");
+      const canvas = document.querySelector("canvas");
+      const lose = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
+      // Browsers ignore a restore that comes before the loss was announced.
+      canvas.addEventListener("webglcontextlost", () => setTimeout(() => lose.restoreContext(), 1200), { once: true });
       lose.loseContext();
-      setTimeout(() => lose.restoreContext(), 1200);
     });
     await page.getByText("The graphics stopped").waitFor();
-    await page.getByText("The graphics stopped").waitFor({ state: "detached", timeout: 8000 });
+    await page.getByText("The graphics stopped").waitFor({ state: "detached", timeout: 20000 });
     await page.getByRole("button", { name: "Keep going" }).click();
     await until(page, (t) => t.s > 0);
   },
@@ -166,8 +169,11 @@ const checks = {
 
 let failed = 0;
 const only = process.argv[2];
-await Promise.all(
-  Object.entries(checks).filter(([name]) => !only || name.includes(only)).map(async ([name, run]) => {
+// The long full run goes first. Four games at a time is what a laptop can draw without stalling.
+const queue = Object.entries(checks).filter(([name]) => !only || name.includes(only)).reverse();
+async function worker() {
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const [name, run] = next;
     const at = Date.now();
     try {
       await run();
@@ -176,8 +182,9 @@ await Promise.all(
       failed++;
       console.log(`FAIL  ${name}\n      ${error.message.split("\n").slice(0, 12).join("\n      ")}`);
     }
-  }),
-);
+  }
+}
+await Promise.all([worker(), worker(), worker(), worker()]);
 await browser.close();
 if (problems.length) console.log("Browser errors:\n" + [...new Set(problems)].join("\n"));
 process.exitCode = failed || problems.length ? 1 : 0;

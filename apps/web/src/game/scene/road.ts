@@ -8,9 +8,12 @@ const SEGMENTS = 13;
 const ROWS = 12;
 const HALF = ROAD_TEXTURE.width / 2;
 
-const GROUND_ROWS = 6;
+/** Same as the road, so the land can never cut through the tarmac on a hill. */
+const GROUND_ROWS = ROWS;
 /** Sideways strips of land. Separate vertices per strip give crisp field edges. */
-const STRIPS = [-128, -92, -62, -40, -23, 0, 23, 40, 62, 92, 128];
+/** The land is level this far out, which covers both branches of a fork. */
+const FLAT = 23;
+const STRIPS = [-128, -92, -62, -40, -FLAT, 0, FLAT, 40, 62, 92, 128];
 const FIELDS = ["#86b552", "#9dbd58", "#f0c64a", "#6fa54b", "#c4966a", "#b3c25e", "#e3b84a", "#5f9a4e"].map((c) => new Color(c));
 const VERGE = [new Color("#8cb653"), new Color("#94bc58")];
 const ASPHALT = new Color("#ffffff");
@@ -27,7 +30,7 @@ const hash = (a: number, b: number) => {
 
 /** Height of the land beside the road. Flat near the tarmac, rolling further out. */
 export const landHeight = (s: number, offset: number) =>
-  -0.06 + ease(19, 60, Math.abs(offset)) * (2.6 * Math.sin(s / 41 + offset / 27) + 1.9 * Math.sin(s / 23 - offset / 33) + Math.abs(offset) * 0.045);
+  -0.06 + ease(FLAT, 62, Math.abs(offset)) * (2.6 * Math.sin(s / 41 + offset / 27) + 1.9 * Math.sin(s / 23 - offset / 33) + Math.abs(offset) * 0.045);
 
 class Segment {
   readonly group = new Group();

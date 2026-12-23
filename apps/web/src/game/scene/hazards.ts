@@ -111,7 +111,7 @@ export class HazardSystem {
       if (d.s > viewS + AHEAD) break;
       if (st.drops[d.id]) continue;
       const up = (d.high ? 3.5 : 0.95) + Math.sin(time * 3.4 + d.id * 0.7) * 0.12;
-      pools.drop!.put(frame.matrix(d.s, this.offsetOf(d, d.s), up, time * 2.2 + d.id, d.high ? 1.5 : 1.25, m), dropColor(d));
+      pools.drop!.put(frame.matrix(d.s, this.offsetOf(d, d.s), up, time * 2.2 + d.id, d.high ? 1.5 : 1.25, m), dropColor(d), d.s < viewS + 40);
     }
 
     for (const p of Object.values(pools)) p.end();

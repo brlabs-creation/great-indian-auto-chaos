@@ -91,6 +91,7 @@ export class Pool {
   readonly group = new Group();
   private readonly meshes: InstancedMesh[];
   private count = 0;
+  private near = 0;
 
   constructor(parts: ModelPart[], readonly capacity: number, options: { shadow?: boolean; material?: MeshStandardMaterial } = {}) {
     this.meshes = parts.map(({ geometry, surface }) => {
@@ -100,22 +101,27 @@ export class Pool {
       // Instances are spread along the road, so one bounding sphere cannot describe them.
       mesh.frustumCulled = false;
       mesh.count = 0;
+      // The shadow map only covers the road near the auto, so far instances skip the shadow pass.
+      mesh.onBeforeShadow = () => void (mesh.count = this.near);
+      mesh.onAfterShadow = () => void (mesh.count = this.count);
       this.group.add(mesh);
       return mesh;
     });
   }
 
   begin() {
-    this.count = 0;
+    this.count = this.near = 0;
   }
 
-  put(matrix: Matrix4, color?: Color): boolean {
+  /** Put items in road order. `near` marks the ones close enough to cast a visible shadow. */
+  put(matrix: Matrix4, color?: Color, near = true): boolean {
     if (this.count >= this.capacity) return false;
     for (const mesh of this.meshes) {
       mesh.setMatrixAt(this.count, matrix);
       if (color) mesh.setColorAt(this.count, color);
     }
     this.count++;
+    if (near) this.near = this.count;
     return true;
   }
 

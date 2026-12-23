@@ -1,0 +1,12 @@
+asset_id,filename,source_url,creator,exact_license,attribution_text,commercial_use_confirmed,edits_made,download_date,reviewer,shipped_in_build
+model-auto,public/assets/models/auto.glb,tools/build-models.mjs,BR Labs (generated for this project),Original work,none,yes,n/a,n/a,pending human review,yes
+model-jellies,public/assets/models/jellies.glb,tools/build-models.mjs,BR Labs (generated for this project),Original work,none,yes,n/a,n/a,pending human review,yes
+model-hazards,public/assets/models/hazards.glb,tools/build-models.mjs,BR Labs (generated for this project),Original work,none,yes,n/a,n/a,pending human review,yes
+model-roadside,public/assets/models/roadside.glb,tools/build-models.mjs,BR Labs (generated for this project),Original work,none,yes,n/a,n/a,pending human review,yes
+image-hero-wide,public/assets/images/hero-wide.webp,screenshot of this game,BR Labs,Original work,none,yes,compressed to WebP,n/a,pending human review,yes
+image-hero-tall,public/assets/images/hero-tall.webp,screenshot of this game,BR Labs,Original work,none,yes,compressed to WebP,n/a,pending human review,yes
+textures-signs-road,drawn at runtime,apps/web/src/game/scene/textures.ts,BR Labs,Original work,none,yes,n/a,n/a,pending human review,yes
+audio-all,synthesised at runtime,apps/web/src/game/audio/engine.ts,BR Labs,Original work,none,yes,n/a,n/a,pending human review,yes
+font-baloo-2,@fontsource-variable/baloo-2,https://github.com/EkType/Baloo2,Ek Type,SIL OFL 1.1,Baloo 2 by Ek Type,yes,none,2026-12-23,pending human review,yes
+font-mukta,@fontsource/mukta,https://github.com/EkType/Mukta,Ek Type,SIL OFL 1.1,Mukta by Ek Type,yes,none,2026-12-23,pending human review,yes
+icons-lucide,lucide-react,https://lucide.dev,Lucide Contributors,ISC,Lucide icons,yes,none,2026-12-23,pending human review,yes

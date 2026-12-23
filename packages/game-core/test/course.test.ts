@@ -52,6 +52,12 @@ describe("course generation", () => {
     }
   });
 
+  it("puts traffic on every road", () => {
+    const counts = seeds.map((seed) => createCourse(seed).hazards.filter((h) => h.kind === "traffic").length);
+    expect(Math.min(...counts)).toBeGreaterThan(0);
+    expect(counts.reduce((a, b) => a + b) / counts.length).toBeGreaterThan(2);
+  });
+
   it("never drives traffic through a barrier in its lane", () => {
     for (const seed of seeds) {
       const c = createCourse(seed);

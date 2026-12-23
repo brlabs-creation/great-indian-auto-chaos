@@ -10,6 +10,7 @@ type Item = { model: string; s: number; offset: number; yaw: number; scale: numb
 const BEHIND = 26;
 const AHEAD = 250;
 const STEP = 12;
+const SHADOW_RANGE = 60;
 
 const PINK: SignStyle = { bg: "#fff1d6", ink: "#d81b6c", accent: "#ffb21a" };
 const TEAL: SignStyle = { bg: "#0b7f7c", ink: "#fff1d6", accent: "#07504f" };
@@ -32,10 +33,14 @@ export class DecorSystem {
   private readonly textures: Texture[] = [];
   private readonly materials: MeshBasicMaterial[] = [];
   private readonly planes: PlaneGeometry[] = [];
+  private readonly billboards: number[] = [];
   private windowStart = -999;
 
   constructor(private readonly course: Course, private readonly frame: RoadFrame, private readonly models: ModelLibrary, density: number) {
+    const beforeFork = (s: number) => course.forks.some((f) => s > f.start - 110 && s < f.end + 10);
+    for (let s = 150; s < course.length - 60; s += 105) if (!beforeFork(s)) this.billboards.push(s);
     this.scatter(density);
+    this.destination();
     this.items.sort((a, b) => a.s - b.s);
     for (const model of new Set(this.items.map((i) => i.model))) {
       const at = this.items.filter((i) => i.model === model).map((i) => i.s);
@@ -81,7 +86,7 @@ export class DecorSystem {
           nextBuilding = s + rng.range(50, 90);
         }
       }
-      for (let s = 12; s < end; s += 34) this.add("pole", s, side * (nearFork(s) ? 19.5 : 8.4));
+      for (let s = 12; s < end; s += 34) if (!this.billboards.some((b) => Math.abs(b - s - 4) < 12)) this.add("pole", s, side * (nearFork(s) ? 19.5 : 8.4));
       for (let s = -30; s < end; s += rng.range(9, 18) / density) {
         const offset = side * rng.range(26, 90);
         this.add(rng.pick(["tree_round", "tree_tall", "tree_round", "haystack"]), s, offset, rng.range(0, 6.3), rng.range(1, 1.7));
@@ -111,6 +116,17 @@ export class DecorSystem {
     }
   }
 
+  /** Clears the roadside past the finish and puts the dhaba there. */
+  private destination() {
+    const s = this.course.length + 34;
+    this.items.splice(0, this.items.length, ...this.items.filter((i) => Math.abs(i.s - s) > 13 || Math.abs(i.offset) > 24));
+    for (const side of [-1, 1]) {
+      const yaw = (side * Math.PI) / 2;
+      this.add(side > 0 ? "dhaba" : "stall", s, side * (side > 0 ? 12.5 : 9), yaw);
+      if (side > 0) this.sign(["ढाबा · DHABA"], INK, 6.2, 1.1, s, 12.5, 3.9, yaw, 0.42);
+    }
+  }
+
   private sign(lines: string[], style: SignStyle, w: number, h: number, s: number, offset: number, up: number, yaw: number, forward = 0.12): Group {
     const texture = signTexture(lines, style, 768, Math.round((768 * h) / w));
     const material = new MeshBasicMaterial({ map: texture, toneMapped: false, color: "#f4f0ea" });
@@ -119,10 +135,11 @@ export class DecorSystem {
     this.materials.push(material);
     this.planes.push(plane);
     const group = new Group();
-    this.frame.matrix(s, offset, up, yaw, 1, group.matrix);
+    this.frame.matrix(s, offset, 0, yaw, 1, group.matrix);
     group.matrixAutoUpdate = false;
     const mesh = new Mesh(plane, material);
-    mesh.position.z = forward;
+    // Height is applied inside the tilted group, so the lettering stays on its board on slopes.
+    mesh.position.set(0, up, forward);
     group.add(mesh);
     this.group.add(group);
     this.signs.push({ mesh: group, s });
@@ -131,16 +148,13 @@ export class DecorSystem {
 
   private placeSigns() {
     const { course } = this;
-    const nearFork = (s: number) => course.forks.some((f) => s > f.start - 110 && s < f.end + 10);
-    let n = 0;
-    for (let s = 150; s < course.length - 60; s += 105) {
-      if (nearFork(s)) continue;
+    this.billboards.forEach((s, n) => {
       const side = n % 2 ? -1 : 1;
-      const [lines, style] = BILLBOARDS[n++ % BILLBOARDS.length]!;
+      const [lines, style] = BILLBOARDS[n % BILLBOARDS.length]!;
       const offset = side * 9.4;
       this.standAlone("billboard", s, offset, side * 0.28);
       this.sign(lines, style, 4.0, 1.95, s, offset, 3.5, side * 0.28);
-    }
+    });
     for (const fork of course.forks) this.forkSigns(fork);
     this.standAlone("gate", 9, 0, 0);
     this.sign(["CHALO! · चलो"], { bg: "#d81b6c", ink: "#fff1d6", accent: "#8a0f45" }, 9.5, 1.3, 9, 0, 6.2, 0, 0.34);
@@ -179,7 +193,7 @@ export class DecorSystem {
       if (item.s < start - BEHIND) continue;
       if (item.s > start + AHEAD) break;
       const up = Math.abs(item.offset) > 19 ? landHeight(item.s, item.offset) : -0.04;
-      this.pools.get(item.model)!.put(this.frame.matrix(item.s, item.offset, up, item.yaw, item.scale, m));
+      this.pools.get(item.model)!.put(this.frame.matrix(item.s, item.offset, up, item.yaw, item.scale, m), undefined, item.s < start + SHADOW_RANGE);
     }
     for (const pool of this.pools.values()) pool.end();
     for (const sign of this.signs) sign.mesh.visible = sign.s > start - BEHIND && sign.s < start + AHEAD;
