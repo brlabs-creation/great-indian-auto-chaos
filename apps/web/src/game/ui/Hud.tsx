@@ -33,17 +33,17 @@ function RoutePrompt({ fork, mine }: { fork: NonNullable<HudState["fork"]>; mine
           {risky ? "Risky" : "Safe"}
           {side === "right" ? " →" : ""}
         </span>
-        <span className="block text-xs font-semibold">{risky ? "+150, more drops, more trouble" : "Quiet road, few drops"}</span>
+        <span className="block text-xs font-semibold">{risky ? "+150 and more trouble" : "Quiet road, few drops"}</span>
       </div>
     );
   };
   return (
-    <div className="anim-pop absolute top-[max(12px,env(safe-area-inset-top))] left-1/2 w-[min(23rem,42vw)] -translate-x-1/2 portrait:top-36 portrait:w-[min(23rem,92vw)]">
+    <div className="anim-pop absolute top-[max(12px,env(safe-area-inset-top))] left-1/2 w-[min(23rem,42vw)] -translate-x-1/2 portrait:top-38 portrait:w-[min(23rem,92vw)]">
       <div className="flex gap-2">
         {sign("left")}
         {sign("right")}
       </div>
-      <p className="on-scene mt-1.5 text-center font-display text-base leading-tight font-bold">
+      <p className="chip mx-auto mt-1.5 w-fit text-sm">
         {fork.choice ? `Going ${fork.choice}` : mine ? `Choose a road: ${Math.max(0, fork.timeLeft).toFixed(0)}` : "Navigator is choosing"}
       </p>
     </div>
@@ -60,7 +60,7 @@ export function Hud() {
   return (
     <>
       <div className="safe pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3">
-        <div className="w-56 short:w-52">
+        <div className="w-56 shrink-0 short:w-52">
           <div className="board rounded-2xl! px-3 pt-1.5 pb-2.5">
             <div className="flex items-baseline justify-between">
               <span className="font-display text-3xl leading-none font-extrabold tabular-nums">
@@ -84,14 +84,14 @@ export function Hud() {
           </div>
           <ul className="mt-2 grid gap-1">
             {toasts.map((t) => (
-              <li key={t.id} className="anim-pop on-scene origin-left font-display text-lg leading-tight font-bold">
+              <li key={t.id} className="anim-pop chip origin-left justify-self-start text-base">
                 {t.text}
                 {t.points !== 0 && <span className={t.points > 0 ? "text-[#ffe08a]" : "text-[#ffb3b7]"}>{` ${t.points > 0 ? "+" : "−"}${Math.abs(t.points)}`}</span>}
               </li>
             ))}
           </ul>
         </div>
-        <div className="pointer-events-auto flex gap-2">
+        <div className="pointer-events-auto flex gap-2 portrait:flex-col portrait:gap-3">
           <button type="button" className="btn px-3! text-sm!" aria-pressed={muted} onClick={() => director.set({ muted: !muted })}>
             {muted ? <VolumeX aria-hidden="true" className="size-5" /> : <Volume2 aria-hidden="true" className="size-5" />}
             {muted ? "Muted" : "Sound"}

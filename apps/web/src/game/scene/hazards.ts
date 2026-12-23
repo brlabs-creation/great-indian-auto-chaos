@@ -1,4 +1,4 @@
-import { branchOffset, hazardPosition, type Course, type Hazard, type SimState } from "@auto-chaos/game-core";
+import { branchOffset, hazardPosition, type Course, type Drop, type Hazard, type SimState } from "@auto-chaos/game-core";
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, MeshBasicMaterial, InstancedMesh, MeshStandardMaterial, ConeGeometry, TorusGeometry } from "three";
 import { Pool, type ModelLibrary } from "./assets";
 import type { RoadFrame } from "./frame";
@@ -6,6 +6,9 @@ import type { RoadFrame } from "./frame";
 const AHEAD = 210;
 const BEHIND = 16;
 const CAPACITY = 16;
+
+/** Colour of a drop on the road. It keeps the same colour while it flies to the auto. */
+export const dropColor = (d: Drop) => (d.high ? HIGH_COLOR : DROP_COLORS[d.id % DROP_COLORS.length]!);
 
 const DROP_COLORS = ["#ff4f9a", "#35c9ff", "#8ce03a", "#b07bff"].map((c) => new Color(c));
 const HIGH_COLOR = new Color("#ffc21a");
@@ -108,7 +111,7 @@ export class HazardSystem {
       if (d.s > viewS + AHEAD) break;
       if (st.drops[d.id]) continue;
       const up = (d.high ? 3.5 : 0.95) + Math.sin(time * 3.4 + d.id * 0.7) * 0.12;
-      pools.drop!.put(frame.matrix(d.s, this.offsetOf(d, d.s), up, time * 2.2 + d.id, d.high ? 1.5 : 1.25, m), d.high ? HIGH_COLOR : DROP_COLORS[d.id % DROP_COLORS.length]);
+      pools.drop!.put(frame.matrix(d.s, this.offsetOf(d, d.s), up, time * 2.2 + d.id, d.high ? 1.5 : 1.25, m), dropColor(d));
     }
 
     for (const p of Object.values(pools)) p.end();

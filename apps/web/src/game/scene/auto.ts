@@ -124,7 +124,7 @@ export class AutoRig {
     }
     this.group.add(this.flames);
 
-    const ring = new TorusGeometry(1, 0.035, 8, 48).rotateX(Math.PI / 2);
+    const ring = new TorusGeometry(1, 0.018, 8, 48).rotateX(Math.PI / 2);
     this.owned.push(ring);
     for (let i = 0; i < 3; i++) {
       const material = new MeshBasicMaterial({ color: new Color("#ff4fd0"), transparent: true, depthWrite: false, toneMapped: false });
@@ -146,8 +146,8 @@ export class AutoRig {
       this.chassis.add(mesh);
       this.owned.push(texture, geometry, material);
     };
-    board(["HORN OK PLEASE"], 0.98, 0.24, 0.73, 1.384, { bg: "#241547", ink: "#ffcf3f", accent: "#ff3d8b" });
-    board(["BR 04 JELLY"], 0.6, 0.145, 0.5, 1.403, { bg: "#ffb21a", ink: "#241547", accent: "#ffb21a" });
+    board(["HORN OK PLEASE"], 0.98, 0.24, 0.73, 1.424, { bg: "#241547", ink: "#ffcf3f", accent: "#ff3d8b" });
+    board(["BR 04 JELLY"], 0.6, 0.145, 0.5, 1.439, { bg: "#ffb21a", ink: "#241547", accent: "#ffb21a" });
   }
 
   /** Visual reaction to something the rules reported. */
@@ -251,7 +251,7 @@ export class AutoRig {
       ring.visible = m.magnet;
       const t = 1 - ((this.time * 0.9 + i / 3) % 1);
       ring.scale.setScalar(0.8 + t * RULES.abilities.magnet.radius * 0.75);
-      ring.material.opacity = Math.sin(t * Math.PI) * 0.85;
+      ring.material.opacity = Math.sin(t * Math.PI) * 0.5;
     });
   }
 

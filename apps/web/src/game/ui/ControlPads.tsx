@@ -71,7 +71,7 @@ const ABILITIES: { id: AbilityId; label: string; icon: LucideIcon; key: string }
 
 function Group({ role, children, className = "" }: { role: Role; children: React.ReactNode; className?: string }) {
   return (
-    <div role="group" aria-label={`${ROLE_COPY[role].name} controls`} className={`pointer-events-auto flex items-end gap-2.5 ${className}`} style={{ "--role": ROLE_COPY[role].color } as CSSProperties}>
+    <div role="group" aria-label={`${ROLE_COPY[role].name} controls`} className={`pad-row pointer-events-auto flex items-end gap-2.5 ${className}`} style={{ "--role": ROLE_COPY[role].color } as CSSProperties}>
       {children}
     </div>
   );
@@ -153,12 +153,12 @@ function CrewPads() {
   return (
     <div className="flex items-end justify-between portrait:flex-col portrait:items-stretch portrait:gap-2">
       <div className="flex flex-col gap-3 portrait:flex-col-reverse">
-        <div className="flex gap-2.5 portrait:justify-between">{navigator}</div>
-        <div className="flex gap-2.5 portrait:justify-between">{driver}</div>
+        <div className="pad-row flex gap-2.5 portrait:justify-between">{navigator}</div>
+        <div className="pad-row flex gap-2.5 portrait:justify-between">{driver}</div>
       </div>
       <div className="flex flex-col items-end gap-3 portrait:items-stretch">
-        <div className="flex gap-2.5 portrait:justify-between">{chaos}</div>
-        <div className="flex gap-2.5 portrait:justify-between">{jelly}</div>
+        <div className="pad-row flex gap-2.5 portrait:justify-between">{chaos}</div>
+        <div className="pad-row flex gap-2.5 portrait:justify-between">{jelly}</div>
       </div>
     </div>
   );

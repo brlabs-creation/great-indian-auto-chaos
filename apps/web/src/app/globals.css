@@ -119,11 +119,16 @@ html {
   .pad { --pad-size: 104px; font-size: 1rem; }
   .pad-small { --pad-size: 84px; font-size: 0.8125rem; }
 }
+@media (max-width: 740px) and (orientation: landscape) {
+  .pad-small { --pad-size: 57px; border-radius: 15px; font-size: 0.6875rem; }
+  .pad-row { gap: 6px !important; }
+}
 @media (max-width: 420px) {
   .pad-small { --pad-size: 58px; font-size: 0.6875rem; }
 }
 
 .board { background: var(--color-cream); border-radius: 22px; box-shadow: 0 8px 0 rgb(18 8 41 / 0.35); }
+.chip { background: rgb(36 21 71 / 0.86); color: #fff; border-radius: 10px; padding: 3px 10px; font-family: var(--font-display); font-weight: 700; line-height: 1.3; }
 .on-scene { color: #fff; text-shadow: 0 2px 0 var(--color-ink), 0 0 10px rgb(36 21 71 / 0.75); }
 
 .safe { padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }

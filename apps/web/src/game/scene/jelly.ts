@@ -78,9 +78,9 @@ export class Jelly {
       this.face.add(eye);
     }
     this.smile = part("smile");
-    this.smile.position.set(0, -0.08, 0.02);
+    this.smile.position.set(0, -0.1, 0.045);
     this.gasp = part("gasp");
-    this.gasp.position.set(0, -0.13, 0.02);
+    this.gasp.position.set(0, -0.15, 0.045);
     this.face.add(this.smile, this.gasp);
     this.face.scale.setScalar(this.at.size);
     this.body.add(this.face);

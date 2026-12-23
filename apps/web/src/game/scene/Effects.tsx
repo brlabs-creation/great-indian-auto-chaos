@@ -8,7 +8,7 @@ export default function Effects() {
   return (
     <EffectComposer multisampling={4}>
       <Bloom mipmapBlur intensity={0.35} luminanceThreshold={1.05} luminanceSmoothing={0.2} />
-      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       <Vignette offset={0.25} darkness={0.38} />
     </EffectComposer>
   );

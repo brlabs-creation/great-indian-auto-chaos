@@ -29,12 +29,12 @@ export function Countdown() {
   const mode = useGame((s) => s.mode);
   const role = mode === "all" || mode === "watch" ? null : ROLE_COPY[mode];
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[24%] grid justify-items-center gap-2 px-4 text-center">
+    <div className="pointer-events-none absolute inset-x-0 top-[24%] grid justify-items-center gap-2 px-4 text-center short:top-3 short:gap-0">
       <span key={n} className="anim-pop on-scene font-display text-9xl leading-none font-extrabold short:text-8xl">
         {n > 0 ? n : "Chalo!"}
       </span>
       {role && (
-        <p className="board rounded-2xl! px-4 py-2 font-semibold">
+        <p className="board rounded-2xl! px-4 py-2 font-semibold short:order-first short:max-w-[24rem] short:text-sm">
           <strong className="font-display">{role.name}:</strong> {role.job}
           <span className="hidden text-ink-soft pointer-fine:block">{role.keys}</span>
         </p>
@@ -48,7 +48,7 @@ function Panel({ label, children, wide = false }: { label: string; children: Rea
   useEffect(() => ref.current?.focus(), []);
   return (
     <div className={`safe absolute inset-0 flex items-center justify-center ${wide ? "portrait:items-end landscape:justify-end lg:pr-12!" : "bg-ink/45"}`}>
-      <div ref={ref} tabIndex={-1} role="dialog" aria-label={label} className={`board anim-rise max-h-full w-full overflow-y-auto p-5 outline-none short:p-3.5 ${wide ? "max-w-lg landscape:w-[58%]" : "max-w-sm"}`}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-label={label} className={`board anim-rise max-h-full w-full overflow-y-auto p-5 outline-none short:p-3.5 ${wide ? "max-w-lg landscape:w-[60%]" : "max-w-sm"}`}>
         {children}
       </div>
     </div>
@@ -151,18 +151,18 @@ export function Results({ result }: { result: RunResult }) {
         ))}
       </ul>
       <div className="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-3 short:mt-2.5 short:grid-cols-4 short:gap-x-2">
-        <button type="button" className="btn btn-main col-span-2 short:col-span-1 short:min-h-12 short:px-2 short:text-base" onClick={() => director.again(false)}>
+        <button type="button" className="btn btn-main col-span-2 short:col-span-1 short:min-h-12 short:px-1 short:text-sm" onClick={() => director.again(false)}>
           New road
         </button>
-        <button type="button" className="btn btn-ink short:px-2 short:text-sm" onClick={() => director.again(true)}>
+        <button type="button" className="btn btn-ink short:px-1 short:text-sm" onClick={() => director.again(true)}>
           Same road
         </button>
-        <button type="button" className="btn btn-ink short:px-2 short:text-sm" onClick={() => director.toSeats()}>
+        <button type="button" className="btn btn-ink short:px-1 short:text-sm" onClick={() => director.toSeats()}>
           Change seats
         </button>
-        <button type="button" className="btn col-span-2 bg-white! short:col-span-1 short:px-2 short:text-sm" onClick={copy}>
+        <button type="button" className="btn col-span-2 bg-white! short:col-span-1 short:px-1 short:text-sm" onClick={copy}>
           {copied === "yes" ? <Check aria-hidden="true" className="size-5" /> : <LinkIcon aria-hidden="true" className="size-5" />}
-          <span role="status">{copied === "yes" ? "Link copied" : copied === "failed" ? `Road ${result.seed}` : "Copy road link"}</span>
+          <span role="status">{copied === "yes" ? "Link copied" : copied === "failed" ? `Road ${result.seed}` : "Copy link"}</span>
         </button>
       </div>
     </Panel>

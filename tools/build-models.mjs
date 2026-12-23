@@ -143,11 +143,11 @@ function auto() {
   m.pair(rod([0.68, 1.2, -1.04], [0.9, 1.3, -1.08], 0.016), C.ink, { at: [0, 0, 0] });
   m.pair(box(0.15, 0.2, 0.05, 0.05), C.pinkDeep, { at: [0.93, 1.34, -1.08], surface: "gloss" });
   // Tail: lights, bumper, number plate, painted flowers. This side faces the camera all game.
-  m.pair(box(0.17, 0.12, 0.06, 0.04), C.red, { at: [0.6, 0.74, 1.37], surface: "gloss" });
-  m.pair(box(0.17, 0.07, 0.06, 0.03), C.marigold, { at: [0.6, 0.62, 1.37], surface: "gloss" });
-  m.add(box(1.52, 0.1, 0.1, 0.045), C.steel, { at: [0, 0.38, 1.4], surface: "gloss" });
-  m.add(box(0.62, 0.16, 0.03, 0.02), C.marigold, { at: [0, 0.5, 1.385] });
-  m.add(box(1.0, 0.26, 0.03, 0.02), C.ink, { at: [0, 0.73, 1.365] });
+  m.pair(box(0.17, 0.12, 0.06, 0.04), C.red, { at: [0.6, 0.74, 1.4], surface: "gloss" });
+  m.pair(box(0.17, 0.07, 0.06, 0.03), C.marigold, { at: [0.6, 0.62, 1.4], surface: "gloss" });
+  m.add(box(1.52, 0.1, 0.1, 0.045), C.steel, { at: [0, 0.38, 1.44], surface: "gloss" });
+  m.add(box(0.62, 0.16, 0.03, 0.02), C.marigold, { at: [0, 0.5, 1.42] });
+  m.add(box(1.0, 0.26, 0.03, 0.02), C.ink, { at: [0, 0.73, 1.405] });
   // Roof rack: the tray the jelly rides on
   m.add(box(1.2, 0.05, 1.2, 0.02), C.wood, { at: [0, 1.96, 0.22] });
   for (const y of [2.0, 2.14]) {
@@ -202,7 +202,7 @@ function jellies() {
 
   const eye = new Model("eye").add(ball(0.09, 18), "#ffffff", { scale: [1, 1.15, 0.5], surface: "gloss" });
   const pupil = new Model("pupil").add(ball(0.05, 14), C.ink, { scale: [1, 1.15, 0.45], surface: "gloss" }).add(ball(0.017, 8), "#ffffff", { at: [0.018, 0.022, 0.02], surface: "gloss" });
-  const smile = new Model("smile").add(new THREE.TorusGeometry(0.075, 0.018, 8, 16, Math.PI), C.ink, { rot: [0, 0, Math.PI] });
+  const smile = new Model("smile").add(new THREE.TorusGeometry(0.085, 0.022, 8, 16, Math.PI), C.ink, { rot: [0, 0, Math.PI] });
   const gasp = new Model("gasp").add(ball(0.06, 14), C.ink, { scale: [1, 1.3, 0.4] }).add(ball(0.035, 10), "#ff5d73", { at: [0, -0.03, 0.012], scale: [1, 0.8, 0.5] });
   const cherry = new Model("cherry")
     .add(ball(0.13, 18), C.red, { at: [0, 0.1, 0], surface: "gloss" })

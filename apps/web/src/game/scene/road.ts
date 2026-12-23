@@ -11,8 +11,8 @@ const HALF = ROAD_TEXTURE.width / 2;
 const GROUND_ROWS = 6;
 /** Sideways strips of land. Separate vertices per strip give crisp field edges. */
 const STRIPS = [-128, -92, -62, -40, -23, 0, 23, 40, 62, 92, 128];
-const FIELDS = ["#8ccf4f", "#a5d65a", "#ffd74a", "#74bd4c", "#c99a62", "#b9dc68", "#f2c94c", "#5fb04c"].map((c) => new Color(c));
-const VERGE = [new Color("#93d052"), new Color("#a0d85a")];
+const FIELDS = ["#86b552", "#9dbd58", "#f0c64a", "#6fa54b", "#c4966a", "#b3c25e", "#e3b84a", "#5f9a4e"].map((c) => new Color(c));
+const VERGE = [new Color("#8cb653"), new Color("#94bc58")];
 const ASPHALT = new Color("#ffffff");
 const DIRT = new Color("#ffc08a");
 

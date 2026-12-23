@@ -1,12 +1,12 @@
 import { branchOffset, type Course, type Phase, type SimEvent } from "@auto-chaos/game-core";
-import { Group, Matrix4, Mesh, MeshBasicMaterial, CircleGeometry, PerspectiveCamera, Quaternion, Vector3 } from "three";
+import { Color, Group, Matrix4, Mesh, MeshBasicMaterial, CircleGeometry, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import type { GameSession } from "../session/session";
 import type { ModelLibrary } from "./assets";
 import { Pool } from "./assets";
 import { AutoRig, HERO_COLOR } from "./auto";
 import { DecorSystem } from "./decor";
 import { RoadFrame } from "./frame";
-import { HazardSystem } from "./hazards";
+import { HazardSystem, dropColor } from "./hazards";
 import { Particles } from "./particles";
 import { RoadSystem } from "./road";
 import { damp } from "./spring";
@@ -14,7 +14,7 @@ import { damp } from "./spring";
 const CONFETTI = ["#ff3d8b", "#ffb21a", "#12b5a6", "#9a5cff", "#ffffff", "#6fd32f"];
 const DUST = ["#e8cfa8", "#d9b98a", "#fff1d6"];
 
-type Flight = { from: Vector3; t: number };
+type Flight = { from: Vector3; t: number; color: Color };
 
 export type WorldInput = {
   session: GameSession;
@@ -64,7 +64,7 @@ export class GameWorld {
     this.hazards = new HazardSystem(course, this.frame, models);
     this.auto = new AutoRig(models);
     this.flying = new Pool(models.parts("pickup"), 24, { shadow: false });
-    this.blob = new Mesh(new CircleGeometry(1, 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: "#241547", transparent: true, opacity: 0.28, depthWrite: false }));
+    this.blob = new Mesh(new CircleGeometry(1, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: "#241547", transparent: true, opacity: 0.28, depthWrite: false }));
     this.group.add(this.road.group, this.decor.group, this.hazards.group, this.auto.group, this.flying.group, this.blob, this.particles.blobs.mesh, this.particles.planks.mesh);
   }
 
@@ -90,7 +90,7 @@ export class GameWorld {
       case "drop": {
         const d = this.course.drops[e.dropId ?? 0]!;
         const from = this.frame.point(d.s, this.hazards.offsetOf(d, d.s), d.high ? 3.5 : 0.95, new Vector3());
-        this.flights.push({ from, t: 0 });
+        this.flights.push({ from, t: 0, color: dropColor(d) });
         if (this.flights.length > 24) this.flights.shift();
         break;
       }
@@ -148,7 +148,7 @@ export class GameWorld {
     rig.quaternion.copy(this.q);
     this.blob.position.copy(rig.position).y += 0.035;
     this.blob.quaternion.copy(this.q);
-    this.blob.scale.set(1.05, 1, 1.75);
+    this.blob.scale.set(0.98, 1, 1.65);
 
     if (this.ejected !== null) {
       this.ejected += dt;
@@ -189,7 +189,7 @@ export class GameWorld {
     const turbo = state.abilities.turbo.active > 0;
     this.dust = turbo ? 0.03 : 0.09;
     this.tmp.set(Math.random() < 0.5 ? -0.6 : 0.6, 0.15, 1.3).applyQuaternion(this.q).add(this.focus);
-    this.particles.blobs.burst(this.tmp, this.focus.y, { count: 1, colors: turbo ? ["#ffb21a", "#ff7a2f"] : DUST, speed: 0.8, up: 1.4, size: turbo ? 0.2 : 0.16, life: 0.5, gravity: 0 });
+    this.particles.blobs.burst(this.tmp, this.focus.y, { count: 1, colors: turbo ? ["#ffb21a", "#ff7a2f"] : DUST, speed: 0.8, up: 1.4, size: turbo ? 0.15 : 0.1, life: 0.5, gravity: 0 });
   }
 
   private updateFlights(dt: number) {
@@ -205,7 +205,7 @@ export class GameWorld {
       }
       const p = f.from.clone().lerp(to, f.t * f.t);
       p.y += Math.sin(f.t * Math.PI) * 0.9;
-      this.flying.put(this.m.makeTranslation(p).scale(this.tmp.setScalar(1.25 - f.t * 0.7)));
+      this.flying.put(this.m.makeTranslation(p).scale(this.tmp.setScalar(1.25 - f.t * 0.7)), f.color);
     }
     this.flying.end();
   }

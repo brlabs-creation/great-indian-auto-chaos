@@ -3,7 +3,7 @@
 import { Environment, Lightformer } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, lazy, useEffect, useMemo, useRef } from "react";
-import { BackSide, Color, PCFShadowMap, type DirectionalLight, type Mesh, type PerspectiveCamera } from "three";
+import { BackSide, Color, NeutralToneMapping, PCFShadowMap, type DirectionalLight, type Mesh, type PerspectiveCamera } from "three";
 import { director } from "../director";
 import { useGame } from "../store";
 import { useModelLibrary } from "./assets";
@@ -93,7 +93,7 @@ function World() {
   });
 
   return (
-    <directionalLight ref={sun} intensity={2.7} color="#fff0d2" castShadow={tier === "high"} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
+    <directionalLight ref={sun} intensity={2.35} color="#ffeecb" castShadow={tier === "high"} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
       <orthographicCamera attach="shadow-camera" args={[-24, 24, 30, -30, 4, 110]} />
     </directionalLight>
   );
@@ -105,13 +105,17 @@ function FrameMonitor() {
   const box = useRef({ frames: 0, time: 0, worst: 0, slow: 0, dpr: 0 });
   useFrame((_, delta) => {
     const b = box.current;
+    // Counted by hand because post-processing draws several passes per frame.
+    gl.info.autoReset = false;
+    const { calls, triangles } = gl.info.render;
+    gl.info.reset();
     if (delta > 0.5) return;
     b.frames++;
     b.time += delta;
     b.worst = Math.max(b.worst, delta);
     if (b.time < 1) return;
     const fps = b.frames / b.time;
-    Object.assign(director.perf, { fps, worstMs: b.worst * 1000, calls: gl.info.render.calls, triangles: gl.info.render.triangles });
+    Object.assign(director.perf, { fps, worstMs: b.worst * 1000, calls, triangles });
     const { phase, quality, tier } = useGame.getState();
     b.slow = phase === "playing" && fps < 45 ? b.slow + 1 : 0;
     if (b.slow >= 3 && quality === "auto") {
@@ -133,7 +137,7 @@ export default function GameCanvas() {
       style={{ touchAction: "none" }}
       shadows={{ type: PCFShadowMap }}
       dpr={high ? [1, 1.75] : [1, 1.25]}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      gl={{ antialias: true, powerPreference: "high-performance", toneMapping: NeutralToneMapping }}
       camera={{ fov: 46, near: 0.3, far: 600, position: [4, 3, 7] }}
       onCreated={({ gl }) => {
         const el = gl.domElement;
@@ -147,7 +151,7 @@ export default function GameCanvas() {
     >
       <color attach="background" args={[HAZE]} />
       <fog attach="fog" args={[HAZE, 95, 245]} />
-      <hemisphereLight args={["#cfeaff", "#e7c58a", 1.15]} />
+      <hemisphereLight args={["#c4e6ff", "#d9a964", 0.75]} />
       <Sky />
       <Environment resolution={64} frames={1}>
         <color attach="background" args={["#a9d8f5"]} />
