@@ -1,0 +1,58 @@
+# Multiplayer and hosting
+
+Colyseus 0.18 (`@colyseus/core` 0.18.30, `@colyseus/schema` 5.0.53, `@colyseus/sdk` 0.18.10). One room holds one crew of four.
+
+## How a room works
+
+`WAITING → READY → COUNTDOWN → PLAYING → RESULTS → WAITING` again if everyone agrees, or `CLOSED`.
+
+- The host can start only when four players are connected, seated in different roles and ready.
+- All four count down to the same server time (`startAt`), 3.5 s after the host presses start.
+- If someone drops during the countdown, the crew returns to the lobby.
+- An idle lobby closes after 10 minutes, a results screen after 2 minutes.
+- When the host leaves, the player who has been there longest becomes host.
+
+## Who decides what
+
+| | Server | Browser |
+| --- | --- | --- |
+| Movement, hits, abilities, score, finish | Decides, 30 steps a second | Shows |
+| Controls | Checks role, shape, order and rate | Sends |
+| Own auto between updates | | Predicts, then corrects to the server |
+| Jelly wobble, particles, camera, sound | | Local only |
+
+State goes out 20 times a second. A held control returns to neutral after 0.7 s of silence, and autopilot takes the seat after 2.5 s. The server refuses inputs for another role, old sequence numbers, malformed messages, more than 40 inputs a second, and inputs outside a run.
+
+## Losing the connection
+
+The seat is kept for 15 s (`RECONNECT_SECONDS`) and autopilot drives it. Coming back in time, also after reloading the page, returns the same seat. After that the seat stays with autopilot until the run ends. The player can join again from the lobby.
+
+## Results and challenges
+
+`finalizer.finalizeMatch` stores one record per match: match ID, ruleset, map, seed, score, duration, per-role statistics, and whether autopilot helped. A second call returns the first record. The challenge service should subscribe with `finalizer.onFinalized`. No message lets a browser send a score. The inputs are stored too, and `replayRun` turns them back into the same score.
+
+## Settings
+
+See [`apps/game-server/.env.example`](../apps/game-server/.env.example) and [`apps/web/.env.example`](../apps/web/.env.example).
+
+## Hosting
+
+- **Website:** any Next.js host. Set `NEXT_PUBLIC_GAME_SERVER_URL` before building.
+- **Game server:** a machine that keeps running, with WebSocket support and HTTPS in front. Serverless functions do not work, because rooms live in memory. Run `npm run build -w @auto-chaos/game-server`, then `npm start -w @auto-chaos/game-server`.
+- Set `NODE_ENV=production`, `ALLOWED_ORIGINS`, `TRUSTED_PROXIES` and `METRICS_TOKEN`.
+- Point `DATA_DIR` at a persistent disk. Many hosts erase the normal disk on every deploy, and the results with it.
+- Use one process. Two processes would not know about each other's rooms.
+- A restart ends the rooms that are running. Players see "The game server restarted".
+- `/healthz` is for health checks. `/metrics` gives rooms, players, step time, messages, disconnects and errors. Logs are one JSON object per line, with room codes hashed.
+
+## Capacity
+
+`MAX_ROOMS` is 200 (800 players) as a safety limit. **It is not a measured capacity.** No load test has been run. The only measurement is one step of one match: 0.2 ms typical and 0.8 ms at the 99th percentile on the development laptop. This leaves out network sending, which usually costs more. Run a load test before a public launch.
+
+## Known limits
+
+- Your own controls feel immediate. What friends do arrives one network trip later, plus up to 50 ms.
+- With a slow connection a hit can appear slightly after the auto touched something, because only the server decides hits.
+- Prediction was tested with simulated delays of up to 200 ms each way. The auto never moved backwards, and the worst uneven frame was 12 cm.
+- Not tested on mobile data, or between cities. Place the server near the players, for example in Mumbai for India.
+- A browser tab in the background stops sending, so autopilot takes that seat until the player returns.

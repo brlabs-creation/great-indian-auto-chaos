@@ -151,6 +151,7 @@ try {
   await each(pages, (p) => p.getByRole("dialog", { name: "Results" }).waitFor({ timeout: 110000 }));
   const scores = await each(pages, score);
   assert.equal(new Set(scores).size, 1, `scores differ: ${scores}`);
+  for (const { name } of SEATS) await each(pages, (p) => p.getByRole("dialog").getByText(name).waitFor());
   say(`finished, all four screens show ${scores[0]}`);
   await host.waitForTimeout(600);
   await shot(host, "results");

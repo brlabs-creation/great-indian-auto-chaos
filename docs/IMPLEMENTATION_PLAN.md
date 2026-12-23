@@ -14,3 +14,16 @@
 | Sound | `game/audio/engine.ts` | Done, needs a listening check by a person |
 | Developer harness | `game/ui/DevPanel.tsx`, `/play?dev=1` | Done |
 | Real phone testing | | Not done, needs devices |
+
+# Mega Prompt 2: online play
+
+| Milestone | Files | Status |
+| --- | --- | --- |
+| Contracts and synced state | `packages/shared/src` | Done |
+| Room, match, limits, results, metrics | `apps/game-server/src` | Done |
+| Room tests with real clients | `apps/game-server/test` | Done |
+| Browser room client and prediction | `apps/web/src/game/online`, `session/netSession.ts` | Done |
+| Lobby and network screens | `ui/CrewMenu.tsx`, `Lobby.tsx`, `NetStatus.tsx` | Done |
+| Four separate browsers | `tools/crew.mjs`, `tools/network.mjs` | Done |
+| Hosting | [MULTIPLAYER.md](MULTIPLAYER.md) | Described, not deployed |
+| Real phones on real networks | | Not done, needs devices |

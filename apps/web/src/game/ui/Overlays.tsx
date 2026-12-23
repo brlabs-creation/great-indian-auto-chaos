@@ -124,6 +124,8 @@ function CrewAgain() {
 
 export function Results({ result }: { result: RunResult }) {
   const live = useOnline((s) => s.link !== "off");
+  const crew = useOnline((s) => s.room?.crew);
+  const names: Partial<Record<string, string>> = Object.fromEntries(crew?.map((p) => [p.role, p.name]) ?? []);
   const newBest = useGame((s) => s.newBest);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const [title, line] = HEADLINE[result.reason];
@@ -170,7 +172,7 @@ export function Results({ result }: { result: RunResult }) {
           <li key={a.role} className="flex items-center gap-2.5">
             <JellyIcon role={a.role} className="size-11 short:size-8" />
             <span>
-              <span className="block font-display leading-tight font-bold short:text-sm">{a.title}</span>
+              <span className="block font-display leading-tight font-bold short:text-sm">{a.title}{names[a.role] ? <span className="font-sans font-semibold text-ink-soft">{` · ${names[a.role]}`}</span> : null}</span>
               <span className="block text-sm leading-tight text-ink-soft short:text-xs">{a.detail}</span>
             </span>
           </li>

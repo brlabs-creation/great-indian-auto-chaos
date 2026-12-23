@@ -1,6 +1,44 @@
 # Test report
 
-Slice 1, 23 December 2026. Production build on the development laptop (Windows 11, Intel UHD 630, installed Chrome, headless).
+## Slice 2: online play, 24 December 2026
+
+Production build of the website and the bundled game server on the development laptop. Installed Chrome, headless.
+
+| Check | Result |
+| --- | --- |
+| Lint, types, production build | Pass |
+| Unit and room tests (`npm test`) | 68 of 68 pass |
+| Four separate browsers (`npm run test:crew`) | Pass, four runs |
+| Network trouble (`npm run test:network`) | 4 of 4 pass |
+| Practice mode (`npm run test:e2e`) | 8 of 8 pass |
+
+**Four browsers.** Each has its own storage and connection: a laptop, two phone sizes and a tablet size. They join by code, a fifth is refused, seats lock, the host starts. When the Driver steers, all four screens show it. The Chaos Manager's magnet and the Navigator's ping also reach everyone. The Navigator loses the connection, friends are told, and the seat comes back. The Chaos Manager reloads the page and is back in the run. All four screens end on the same score, then the crew goes back to the lobby on a new road.
+
+**Room tests** use real network clients: four players asking for one role at once, inputs for another role, old, malformed and flooding messages, uneven delays, the same events for everyone, reconnecting in time and too late, room expiry, a whole match, a result stored once, and a replay from inputs that gives the same score.
+
+**Found and fixed by these tests**
+
+- The countdown counted as silence, so autopilot marked full crews as assisted.
+- Colyseus trusted a visitor's own address header, which let anyone avoid the join limits.
+- The camera flew through the bunting on the start gate. It now ducks under it.
+- One test assumed the order in which friends join. It failed on GitHub and passes now.
+
+**Not tested:** real phones, mobile data, Safari, Firefox and Edge, and many rooms at once.
+
+On the development laptop, pages opened through its own Wi-Fi address load slowly (1 to 14 s) in Chrome and Edge, even an empty page with no game code. `localhost` is not affected. The cause was not found.
+
+![Online lobby](screenshots/online-lobby.webp)
+![Online lobby on a phone](screenshots/online-lobby-phone.webp)
+![Lobby on an upright phone](screenshots/lobby-upright.webp)
+![Join error](screenshots/join-error.webp)
+![A friend dropped out](screenshots/friend-dropped.webp)
+![Reconnecting](screenshots/reconnecting.webp)
+![Seat lost](screenshots/seat-lost.webp)
+![Online results](screenshots/online-results.webp)
+
+## Slice 1
+
+23 December 2026. Production build on the development laptop (Windows 11, Intel UHD 630, installed Chrome, headless).
 
 ## Automated checks
 
@@ -41,7 +79,6 @@ Over 60 generated roads, a full autopilot crew arrived every time, in about 71 s
 - Safari, Firefox and Edge.
 - How the sound seems to a listener.
 - Screen readers.
-- Online play, which is not built yet.
 
 ## Screenshots
 

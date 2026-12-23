@@ -4,6 +4,11 @@ This game ships the open-source packages below. Each keeps its own copyright and
 
 | Package | Version | Licence | Project |
 | --- | --- | --- | --- |
+| @colyseus/core | 0.18.30 | MIT | https://www.npmjs.com/package/@colyseus/core |
+| @colyseus/schema | 5.0.53 | MIT | https://www.npmjs.com/package/@colyseus/schema |
+| @colyseus/sdk | 0.18.10 | MIT | https://www.npmjs.com/package/@colyseus/sdk |
+| @colyseus/ws-transport | 0.18.5 | MIT | https://www.npmjs.com/package/@colyseus/ws-transport |
+| express | 5.3.0 | MIT | https://www.npmjs.com/package/express |
 | @fontsource-variable/baloo-2 | 5.3.1 | OFL-1.1 | https://www.npmjs.com/package/@fontsource-variable/baloo-2 |
 | @fontsource/mukta | 5.3.1 | OFL-1.1 | https://www.npmjs.com/package/@fontsource/mukta |
 | @react-three/drei | 10.7.9 | MIT | https://www.npmjs.com/package/@react-three/drei |
@@ -15,6 +20,7 @@ This game ships the open-source packages below. Each keeps its own copyright and
 | react | 19.3.1 | MIT | https://www.npmjs.com/package/react |
 | react-dom | 19.3.1 | MIT | https://www.npmjs.com/package/react-dom |
 | three | 0.187.0 | MIT | https://www.npmjs.com/package/three |
+| zod | 4.6.7 | MIT | https://www.npmjs.com/package/zod |
 | zustand | 5.1.1 | MIT | https://www.npmjs.com/package/zustand |
 
 `three-stdlib` (MIT), used by drei, includes the Meshopt decoder by Arseny Kapoulkine (MIT).

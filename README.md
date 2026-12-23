@@ -2,13 +2,13 @@
 
 One auto. Four friends. Zero coordination. A four-role 3D party game that runs in the browser on laptops and phones.
 
-This is the first playable slice: a full local run with all four roles. Online rooms come next.
+Four friends join a private room with a code, each from their own laptop or phone, and drive the same auto. You can also practise alone.
 
 ![Gameplay](docs/screenshots/gameplay.webp)
 
 ## Run it
 
-Needs Node.js 20.9 or newer.
+Needs Node.js 22.9 or newer.
 
 ```bash
 npm install
@@ -16,9 +16,17 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:3000>. For development, use `npm run dev`.
+This starts the website on port 3000 and the game server on port 2567. Open <http://localhost:3000>. For development, use `npm run dev`.
 
-To play on a phone, connect it to the same Wi-Fi and open `http://<your computer's IP address>:3000`.
+To play on phones, connect them to the same Wi-Fi and open `http://<your computer's IP address>:3000`. If Windows asks, allow Node.js on private networks, because phones need both ports.
+
+## Play together
+
+1. One person presses **Make a room** and shares the code or the invite link.
+2. Three friends join, everyone picks a different seat and presses **I am ready**.
+3. The host presses **Start the auto**.
+
+To try it on one computer, open four separate windows. Browser tabs in the background stop playing, and autopilot takes their seats.
 
 ## Controls
 
@@ -29,7 +37,7 @@ To play on a phone, connect it to the same Wi-Fi and open `http://<your computer
 | Jelly Master | ← → balance, ↑ bounce | ← → balance, ↑ bounce |
 | Chaos Manager | 1 2 3 choose, Space fire | 1 2 3 choose, Enter fire |
 
-Esc pauses, M mutes. Phones get on-screen buttons.
+Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Phones get on-screen buttons.
 
 ## Useful addresses
 
@@ -42,13 +50,18 @@ Esc pauses, M mutes. Phones get on-screen buttons.
 | --- | --- |
 | `npm run check` | Lint, types, unit tests and production build |
 | `npm run test:e2e` | Plays the running game in Chrome: controls, layouts, failure screens, a full run |
+| `npm run test:crew` | Four separate browsers play one online run: seats, shared steering, reconnect, reload, results, again |
+| `npm run test:network` | No server, slow server, full or driving crew, host leaving, lost seat |
 | `npm run models` | Rebuilds the GLB models from source |
 
 ## Where things are
 
-- `packages/game-core`: rules, scoring, road generation. No browser code, so a server can run it.
+- `packages/game-core`: rules, scoring, road generation. Runs in the browser and on the server.
+- `packages/shared`: messages, limits and synced state that browser and server agree on.
+- `apps/game-server`: the Colyseus server. It runs the match and decides the score.
+- `apps/web/src/game/online`: the browser's end of a room.
 - `apps/web/src/game/scene`: the 3D world. `ui`: screens and controls. `director.ts`: runs the round.
-- `docs`: [decisions](docs/DECISIONS.md), [design system](docs/DESIGN_SYSTEM.md), [plan](docs/IMPLEMENTATION_PLAN.md), [test report](docs/TEST_REPORT.md).
+- `docs`: [multiplayer and hosting](docs/MULTIPLAYER.md), [decisions](docs/DECISIONS.md), [design system](docs/DESIGN_SYSTEM.md), [plan](docs/IMPLEMENTATION_PLAN.md), [test report](docs/TEST_REPORT.md).
 - `licenses`: asset credits and third-party notices.
 
 A BR Labs concept with original placeholder art. It uses no NoKlu logos, packaging or campaign material.
