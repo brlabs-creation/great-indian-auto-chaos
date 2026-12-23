@@ -57,6 +57,9 @@ Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Pho
 | `npm run test:crew` | Four separate browsers play one online run: seats, shared steering, reconnect, reload, results, again |
 | `npm run test:network` | No server, slow server, full or driving crew, host leaving, lost seat |
 | `npm run test:challenge` | Two crews: make a challenge, tie, win, walk out, expiry, old rules, cheating, admin and QR codes |
+| `npm run test:failures` | No database, missing files, slow line, hidden tab, game server dies |
+| `npm run test:attack` | Tries to cheat and break in. Local copies only |
+| `npm run measure:balance`, `measure:load`, `measure:perf` | Difficulty, server capacity, speed |
 | `npm run audit:assets` | Every shipped file has a credit, every package a known licence |
 | `npm run models` | Rebuilds the GLB models from source |
 
@@ -68,7 +71,7 @@ Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Pho
 - `apps/web/src/game/online`: the browser's end of a room.
 - `apps/web/src/game/scene`: the 3D world. `ui`: screens and controls. `director.ts`: runs the round.
 - `apps/web/src/server`: database, challenges, campaign and admin. `supabase/migrations`: the tables.
-- `docs`: [going online](docs/OPERATIONS.md), [analytics](docs/ANALYTICS.md), [multiplayer and hosting](docs/MULTIPLAYER.md), [decisions](docs/DECISIONS.md), [design system](docs/DESIGN_SYSTEM.md), [plan](docs/IMPLEMENTATION_PLAN.md), [test report](docs/TEST_REPORT.md).
+- `docs`: [going online](docs/OPERATIONS.md), [analytics](docs/ANALYTICS.md), [multiplayer and hosting](docs/MULTIPLAYER.md), [decisions](docs/DECISIONS.md), [design system](docs/DESIGN_SYSTEM.md), [plan](docs/IMPLEMENTATION_PLAN.md), [test report](docs/TEST_REPORT.md), audits of the [screens](docs/audits/1-ux.md), the [gameplay](docs/audits/2-gameplay.md) and [readiness](docs/audits/3-production.md).
 - `licenses`: asset credits and third-party notices.
 
 A BR Labs concept with original placeholder art. It uses no NoKlu logos, packaging or campaign material.
