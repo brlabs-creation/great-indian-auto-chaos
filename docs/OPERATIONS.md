@@ -10,7 +10,7 @@ Three parts: the **website** (Next.js, for example on Vercel), the **game server
 3. Put the game server online with HTTPS and WebSockets. Set `NODE_ENV=production`, `ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `METRICS_TOKEN`, `WEB_URL`, `INTERNAL_SECRET`, and `DATA_DIR` on a disk that survives restarts.
 4. Set the website's `NEXT_PUBLIC_GAME_SERVER_URL`, `SITE_URL`, `DATABASE_URL`, `INTERNAL_SECRET` (the same one), `SESSION_SECRET`, `QR_SECRET` and `ADMIN_KEYS`. Then build it. `NEXT_PUBLIC_GAME_SERVER_URL` is fixed at build time.
 5. Make your admin key yourself with `npm run admin:key -- <name> publisher`. The key is shown once. Only its hash goes into `ADMIN_KEYS`.
-6. Check `/healthz` on the game server. Then play one run with four devices and make a challenge.
+6. Check `/healthz` on the game server and `/api/health` on the website. Then play one run with four devices and make a challenge.
 
 ## Admin roles
 
@@ -43,7 +43,7 @@ Every change is written to a log that the database refuses to edit or delete. To
 
 ## What to watch
 
-- `/healthz` every minute. Alert after two failures.
+- `/healthz` on the game server and `/api/health` on the website, every minute. Alert after two failures. `/api/health` answers 503 when the database is away.
 - `/metrics` (needs `METRICS_TOKEN`): step time, rooms, disconnects, errors, and `results_retried`, which climbs while the website cannot be reached.
 - Log lines with `"level":"error"`. Logs are JSON and contain no names or room codes.
 
@@ -51,5 +51,5 @@ Every change is written to a log that the database refuses to edit or delete. To
 
 - Written client approval for each event, the route (`apps/web/src/config/route.ts`) and any brand material.
 - A legal check of the privacy page, and a contact address in `PRIVACY_CONTACT`.
-- A load test on the real server.
+- `npm run measure:load` on the real server. Only a laptop has been measured.
 - A round on real Android phones and iPhones over mobile data.

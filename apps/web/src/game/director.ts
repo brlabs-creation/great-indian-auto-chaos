@@ -135,7 +135,8 @@ class Director {
 
   fail(fault: Fault) {
     if (this.phases.phase === "playing" || this.phases.phase === "countdown") this.pause();
-    useGame.setState({ fault });
+    // Taking the broken scene down also stops the graphics. That must not hide the real reason.
+    if (useGame.getState().fault !== "load_failed") useGame.setState({ fault });
   }
 
   recovered() {

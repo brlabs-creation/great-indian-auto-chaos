@@ -9,6 +9,8 @@ const TOKEN_KEY = "auto-chaos:seat";
 const CLOCK_SAMPLES = 4;
 const CLOCK_EVERY_MS = 4000;
 const CONNECT_TIMEOUT_MS = 12000;
+/** Extra time after the server's own limit, for a slow last try. */
+const GIVE_UP_AFTER_S = 4;
 
 /** Keeps the room in the address bar, so a reload or a copied address leads back to it. */
 const showInAddress = (code: string | null) => {
@@ -60,6 +62,7 @@ class OnlineRoom {
   private seq = 0;
   private shown = "";
   private clockTimer: ReturnType<typeof setInterval> | undefined;
+  private giveUpTimer: ReturnType<typeof setTimeout> | undefined;
   /** Goes up on every new attempt, so a slow old one cannot take over. */
   private attempt = 0;
   events: OnlineEvents | null = null;
@@ -145,20 +148,28 @@ class OnlineRoom {
       if (process.env.NODE_ENV !== "production") console.info("input rejected", m);
     });
     room.onDrop(() => {
+      // Every failed try reports another drop. Only the first one starts the clock.
+      if (useOnline.getState().link === "reconnecting") return;
       const held = room.state.graceSeconds || NET.reconnectSeconds;
       room.reconnection.maxRetries = Math.ceil(held / 1.5) + 4;
       useOnline.setState({ link: "reconnecting", seatHeldUntil: Date.now() + held * 1000 });
+      // A dead server can take seconds to refuse each try. Nobody should wait for a seat that is no longer held.
+      clearTimeout(this.giveUpTimer);
+      this.giveUpTimer = setTimeout(() => {
+        room.reconnection.enabled = false;
+        this.end(room, "connection");
+      }, (held + GIVE_UP_AFTER_S) * 1000);
     });
     room.onReconnect(() => {
+      clearTimeout(this.giveUpTimer);
+      // Too late: this player was already told that the connection is gone.
+      if (this.room !== room) return void room.leave();
       saved.set({ code: room.roomId, token: room.reconnectionToken });
       useOnline.setState({ link: "online" });
       void this.syncClock();
     });
     room.onLeave((code) => {
-      if (this.room !== room) return;
-      this.detach();
-      useOnline.setState({ ...offline, link: "lost", lost: code === CLOSE.roomExpired ? "expired" : code === CloseCode.SERVER_SHUTDOWN ? "server" : "connection" });
-      this.events?.onEnd();
+      this.end(room, code === CLOSE.roomExpired ? "expired" : code === CloseCode.SERVER_SHUTDOWN ? "server" : "connection");
     });
     room.onError((code, message) => console.warn("Room error", code, message));
 
@@ -168,8 +179,17 @@ class OnlineRoom {
     if (room.state?.phase) this.receive(room.state);
   }
 
+  /** Tells the player that the room is gone. */
+  private end(room: Room<unknown, CrewState>, lost: "expired" | "server" | "connection") {
+    if (this.room !== room) return;
+    this.detach();
+    useOnline.setState({ ...offline, link: "lost", lost });
+    this.events?.onEnd();
+  }
+
   private detach() {
     clearInterval(this.clockTimer);
+    clearTimeout(this.giveUpTimer);
     this.room = null;
     this.session = null;
     this.round = -1;

@@ -1,5 +1,13 @@
 # Test report
 
+## After the three audits, 24 December 2026
+
+130 of 130 unit and room tests, all browser suites, 13 of 13 attacks and 5 of 5 failure checks pass. Details and limits:
+
+- [Audit 1: screens](audits/1-ux.md)
+- [Audit 2: gameplay, balance and netcode](audits/2-gameplay.md)
+- [Audit 3: performance, security and readiness](audits/3-production.md)
+
 ## Slice 3: challenges, campaign and admin, 24 December 2026
 
 Production build on the development laptop, installed Chrome, website connected to a real Postgres 19 beta.
