@@ -1,0 +1,68 @@
+import type { AbilityId, ObjectiveKind, Phase, Role, RunResult, Side } from "@auto-chaos/game-core";
+import { create } from "zustand";
+
+/** One role, every role at once, or none (watch the autopilot). */
+export type SeatMode = Role | "all" | "watch";
+export type Quality = "auto" | "high" | "low";
+export type Tone = "good" | "bad" | "info";
+export type Toast = { id: number; text: string; points: number; tone: Tone };
+
+export type Hud = {
+  score: number;
+  secondsLeft: number;
+  stability: number;
+  progress: number;
+  lean: number;
+  speed: number;
+  objective: { kind: ObjectiveKind; done: number; target: number; complete: boolean };
+  abilities: Record<AbilityId, { charges: number; cooldown: number; active: number }>;
+  selected: AbilityId;
+  pingCooldown: number;
+  bounceCooldown: number;
+  fork: { risky: Side; choice: Side | null; timeLeft: number } | null;
+};
+
+export type Fault = "unsupported" | "context_lost" | "load_failed";
+
+type GameStore = {
+  phase: Phase;
+  mode: SeatMode;
+  seed: string;
+  /** Changes on every new run so the 3D world is rebuilt for the new road. */
+  runId: number;
+  countdown: number;
+  hud: Hud | null;
+  toasts: Toast[];
+  /** Spoken by screen readers. */
+  announcement: string;
+  result: RunResult | null;
+  best: number;
+  newBest: boolean;
+  fault: Fault | null;
+  muted: boolean;
+  volume: number;
+  calm: boolean;
+  quality: Quality;
+  /** What is really in use after device detection and the frame-rate monitor. */
+  tier: "high" | "low";
+};
+
+export const useGame = create<GameStore>(() => ({
+  phase: "boot",
+  mode: "driver",
+  seed: "",
+  runId: 0,
+  countdown: 3,
+  hud: null,
+  toasts: [],
+  announcement: "",
+  result: null,
+  best: 0,
+  newBest: false,
+  fault: null,
+  muted: false,
+  volume: 0.8,
+  calm: false,
+  quality: "auto",
+  tier: "high",
+}));
