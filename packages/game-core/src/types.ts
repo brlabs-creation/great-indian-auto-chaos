@@ -79,6 +79,8 @@ export type SimEvent = {
   /** True when nobody chose a route and the fallback was used. */
   fallback?: boolean;
   reason?: EndReason;
+  /** The Navigator had called this hazard out, so the hit did less damage. */
+  braced?: boolean;
 };
 
 export type AbilityState = { charges: number; cooldown: number; active: number };

@@ -32,6 +32,20 @@ describe("scoring", () => {
     expect(minor.st.score).toBe(1000 + S.minorHit + minor.st.surviveSeconds * 10);
   });
 
+  it("hurts less when the Navigator called the hazard out", () => {
+    const hit = (ping: boolean) => run(emptyCourse([{}]), past(75), (c, st) => (c.ping = ping && st.s > 10));
+    const [cold, braced] = [hit(false), hit(true)];
+    expect(cold.events.find((e) => e.type === "major_hit")?.braced).toBe(false);
+    expect(braced.events.find((e) => e.type === "major_hit")).toMatchObject({ braced: true, points: S.majorHit });
+    expect(braced.st.stats.lowestStability - cold.st.stats.lowestStability).toBeGreaterThan(5);
+  });
+
+  it("pays for a perfect bounce", () => {
+    const course = emptyCourse([{ kind: "breaker", major: false, halfWidth: 4.6, halfLength: 0.5 }]);
+    const { events } = run(course, past(70), (c, st) => (c.bounce = st.s > 55));
+    expect(events.filter((e) => e.type === "perfect_bounce").map((e) => e.points)).toEqual([S.perfectBounce]);
+  });
+
   it("collects each drop once, and floating drops only while bouncing", () => {
     const course = { ...emptyCourse(), drops: [{ id: 0, s: 40, x: 0, branch: 0 as const, high: false }, { id: 1, s: 60, x: 0, branch: 0 as const, high: true }] };
     const flat = run(course, past(70));

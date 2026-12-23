@@ -303,7 +303,7 @@ function hazardStep(st: SimState, h: Hazard, shielded: boolean, turbo: boolean, 
   if (!h.major && st.air > 0) {
     st.hazards[h.id] = 3;
     st.stats.perfectBounces++;
-    emit("perfect_bounce", 0, info);
+    emit("perfect_bounce", R.score.perfectBounce, info);
     return;
   }
   if (h.kind === "breaker" && st.speed < R.hits.breakerSafeSpeed) {
@@ -324,20 +324,22 @@ function hazardStep(st: SimState, h: Hazard, shielded: boolean, turbo: boolean, 
   if (st.hitCooldown > 0) return;
   st.hitCooldown = R.hits.cooldownS;
   if (turbo) st.stats.turboHits++;
+  const braced = st.pinged.includes(h.id);
+  const hurt = braced ? R.hits.bracedFactor : 1;
   const kick = Math.sign(st.x - h.x) || 1;
   if (h.major) {
     st.stats.majorHits++;
-    st.stability -= R.hits.majorStability;
+    st.stability -= R.hits.majorStability * hurt;
     st.speed *= R.auto.majorHitSpeedFactor;
     st.lateralVelocity = kick * 5;
     st.leanVelocity -= kick * 1.4;
-    emit("major_hit", R.score.majorHit, info);
+    emit("major_hit", R.score.majorHit, { ...info, braced });
   } else {
     st.stats.minorHits++;
-    st.stability -= R.hits.minorStability;
+    st.stability -= R.hits.minorStability * hurt;
     st.speed *= R.auto.minorHitSpeedFactor;
     st.leanVelocity += kick * 0.9;
-    emit("minor_hit", R.score.minorHit, info);
+    emit("minor_hit", R.score.minorHit, { ...info, braced });
   }
 }
 

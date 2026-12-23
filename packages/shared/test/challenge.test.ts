@@ -5,8 +5,8 @@ import { isRude } from "../src/moderation";
 import { seal, signRequest, unseal, verifyRequest } from "../src/signing";
 
 const NOW = 1_800_000_000_000;
-const challenge: Challenge = { id: "a".repeat(22), crewName: "Chai Crew", score: 5000, durationMs: 60000, endReason: "destination", mapId: "highway-fields", rulesetVersion: "slice-1", seed: "ROAD01", maxAutopilotSeconds: 15, status: "claimed", createdAt: NOW - 1000, expiresAt: NOW + 1000 };
-const rival = { matchId: "rival", mapId: "highway-fields", rulesetVersion: "slice-1", seed: "ROAD01", startedAt: NOW, score: 5001 };
+const challenge: Challenge = { id: "a".repeat(22), crewName: "Chai Crew", score: 5000, durationMs: 60000, endReason: "destination", mapId: "highway-fields", rulesetVersion: "slice-2", seed: "ROAD01", maxAutopilotSeconds: 15, status: "claimed", createdAt: NOW - 1000, expiresAt: NOW + 1000 };
+const rival = { matchId: "rival", mapId: "highway-fields", rulesetVersion: "slice-2", seed: "ROAD01", startedAt: NOW, score: 5001 };
 const judge = (c: Partial<Challenge>, r: Partial<typeof rival>, v: "valid" | "assisted" = "valid") => compare({ ...challenge, ...c }, { ...rival, ...r }, v, "source");
 
 describe("comparing a rival run", () => {
@@ -21,7 +21,7 @@ describe("comparing a rival run", () => {
   });
   it.each([
     ["cancelled", { status: "cancelled" as const }, {}, "valid" as const],
-    ["rules_changed", {}, { rulesetVersion: "slice-2" }, "valid" as const],
+    ["rules_changed", {}, { rulesetVersion: "slice-old" }, "valid" as const],
     ["rules_changed", {}, { mapId: "old-city" }, "valid" as const],
     ["wrong_road", {}, { seed: "OTHER1" }, "valid" as const],
     ["autopilot", {}, {}, "assisted" as const],

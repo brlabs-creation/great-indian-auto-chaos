@@ -234,7 +234,8 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     p.status = "away";
     p.graceEndsAt = Date.now() + env.reconnectSeconds * 1000;
     log.info("player_dropped", { room: this.hash, player: client.sessionId, role: p.role, phase: this.state.phase, code });
-    this.allowReconnection(client, env.reconnectSeconds);
+    // Refused when the socket broke before the join was complete. onLeave then frees the seat.
+    this.allowReconnection(client, env.reconnectSeconds).catch(() => {});
     if (this.state.phase === "playing") this.cover(client.sessionId, p);
     else if (this.state.phase === "countdown") this.cancelCountdown();
     if (this.state.phase !== "playing" && this.state.phase !== "results") {

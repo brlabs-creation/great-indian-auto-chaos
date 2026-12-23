@@ -21,7 +21,7 @@ const LESSON: Record<Role, { tip: string; moves: Move[] }> = {
     ],
   },
   navigator: {
-    tip: "When the road splits, the risky side pays better. Say it out loud, then choose.",
+    tip: "Ping trouble early: the crew holds on and a hit hurts less. At a split, the risky side pays more.",
     moves: [
       { action: "route_left", label: "Go left", key: "←", tilt: -18 },
       { action: "route_right", label: "Go right", key: "→", tilt: 18 },

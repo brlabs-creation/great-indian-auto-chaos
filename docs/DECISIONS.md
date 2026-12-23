@@ -47,3 +47,5 @@ Deviations from the PRD, Tech Stack and Mega Prompt 1, and why.
 | 31 | The leaderboard is off by default and has one list. | City and India lists would need location, which the game does not ask for. |
 | 32 | Analytics is stored in the own database. PostHog is optional. | No cookies and no visitor ID, so no consent banner is needed for it. Have this checked by a lawyer. |
 | 33 | No shadcn, Radix or Motion components. | The registries were searched again. Nothing fitted the painted-sign look, and native elements cover the rest. |
+| 34 | Rules `slice-2`: crashes cost 24 jelly instead of 27, a pinged hazard hurts 40% less, tilting drains slower, a perfect bounce pays 50. | Synthetic first-timers lost 78% of runs and the Navigator did not help safety. Numbers in `docs/audits/2-gameplay.md`. |
+| 35 | At most 100 rooms for each server process. | 200 rooms filled a CPU core on the development laptop. |

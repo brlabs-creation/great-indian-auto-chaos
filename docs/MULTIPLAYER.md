@@ -48,7 +48,7 @@ See [`apps/game-server/.env.example`](../apps/game-server/.env.example) and [`ap
 
 ## Capacity
 
-`MAX_ROOMS` is 200 (800 players) as a safety limit. **It is not a measured capacity.** No load test has been run. The only measurement is one step of one match: 0.2 ms typical and 0.8 ms at the 99th percentile on the development laptop. This leaves out network sending, which usually costs more. Run a load test before a public launch.
+`MAX_ROOMS` is 100 (400 players). Measured with `tools/load.mts` on the development laptop: 100 full rooms used 48% of one CPU core, 200 used 104%. The server uses one core, so 200 is the end of the road on that machine. A small cloud server is slower. Run the tool there before raising the limit.
 
 ## Known limits
 

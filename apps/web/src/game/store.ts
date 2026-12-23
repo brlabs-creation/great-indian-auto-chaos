@@ -21,6 +21,8 @@ export type Hud = {
   pingCooldown: number;
   bounceCooldown: number;
   fork: { risky: Side; choice: Side | null; timeLeft: number } | null;
+  /** Metres to the next split, or null when none is left. */
+  nextSplit: number | null;
 };
 
 export type Fault = "unsupported" | "context_lost" | "load_failed";

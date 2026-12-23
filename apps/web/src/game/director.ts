@@ -42,9 +42,9 @@ function describe(e: SimEvent): { text: string; tone: Tone; say?: boolean } | nu
   const hazard = e.hazard ? HAZARD_NAME[e.hazard] : "";
   switch (e.type) {
     case "major_hit":
-      return { text: `${hazard} crash!`, tone: "bad", say: true };
+      return { text: e.braced ? `${hazard} crash, but you held on` : `${hazard} crash!`, tone: "bad", say: true };
     case "minor_hit":
-      return { text: `${hazard} hit`, tone: "bad", say: true };
+      return { text: e.braced ? `${hazard} hit, but you held on` : `${hazard} hit`, tone: "bad", say: true };
     case "splash":
       return { text: "Slippery!", tone: "info" };
     case "perfect_bounce":
@@ -328,6 +328,7 @@ class Director {
     if (!this.session) return null;
     const { state: st, course } = this.session;
     const fork = openFork(course, st);
+    const next = course.forks.find((f) => f.start > st.s);
     const ability = (id: "shield" | "turbo" | "magnet") => ({ ...st.abilities[id] });
     return {
       score: st.score,
@@ -342,6 +343,7 @@ class Director {
       pingCooldown: st.pingCooldown,
       bounceCooldown: st.bounceCooldown,
       fork: fork ? { risky: fork.risky, choice: st.routeChoice, timeLeft: (fork.start - st.s) / Math.max(st.speed, 1) } : null,
+      nextSplit: next ? Math.ceil((next.start - st.s) / 10) * 10 : null,
     };
   }
 }

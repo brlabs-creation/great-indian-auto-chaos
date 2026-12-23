@@ -110,7 +110,15 @@ export function Hud() {
           </button>
         </div>
       </div>
-      {hud.fork && <RoutePrompt fork={hud.fork} mine={mode === "navigator" || mode === "all"} />}
+      {hud.fork ? (
+        <RoutePrompt fork={hud.fork} mine={mode === "navigator" || mode === "all"} />
+      ) : (
+        mode === "navigator" &&
+        hud.nextSplit !== null && (
+          // Says why the two road buttons are resting.
+          <p className="chip absolute top-[max(12px,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 text-sm tabular-nums portrait:top-38">Split in {hud.nextSplit} m</p>
+        )
+      )}
     </>
   );
 }

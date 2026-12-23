@@ -14,7 +14,7 @@ export const env = {
   production: process.env.NODE_ENV === "production",
   dataDir: process.env.DATA_DIR || "data",
   reconnectSeconds: number("RECONNECT_SECONDS", 15, 1, 120),
-  maxRooms: number("MAX_ROOMS", 200, 1, 10000),
+  maxRooms: number("MAX_ROOMS", 100, 1, 10000),
   createsPerMinute: number("CREATES_PER_MINUTE", 10, 1, 10000),
   joinsPerMinute: number("JOINS_PER_MINUTE", 60, 1, 10000),
   /** Where the website answers. Results, challenges and analytics go there. */

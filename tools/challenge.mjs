@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import postgres from "postgres";
 
@@ -17,7 +17,7 @@ const { SHOTS, ADMIN_KEY, INTERNAL_SECRET, DATABASE_URL } = process.env;
 if (!/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(BASE)) throw new Error("This test makes events and challenges, so it only runs against this computer.");
 if (SHOTS) await mkdir(SHOTS, { recursive: true });
 
-const RULES = "slice-1";
+const RULES = /version: "([^"]+)"/.exec(await readFile(new URL("../packages/game-core/src/rules.ts", import.meta.url), "utf8"))[1];
 const ROLES = ["Driver", "Navigator", "Jelly Master", "Chaos Manager"];
 const VIEWS = [{ viewport: { width: 1280, height: 720 } }, { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true }, { viewport: { width: 1024, height: 768 } }];
 const problems = [];

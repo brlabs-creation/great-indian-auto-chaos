@@ -48,6 +48,8 @@ class Metrics {
     for (const [q, v] of Object.entries(this.tickTimes())) lines.push(`auto_chaos_tick_ms{quantile="${q}"} ${v.toFixed(4)}`);
     put("event_loop_delay_p99_ms", "gauge", Number((this.loop.percentile(99) / 1e6).toFixed(2)));
     put("memory_bytes", "gauge", process.memoryUsage().rss);
+    const cpu = process.cpuUsage();
+    put("cpu_seconds_total", "counter", (cpu.user + cpu.system) / 1e6);
     return `${lines.join("\n")}\n`;
   }
 }

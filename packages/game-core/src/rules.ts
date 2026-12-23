@@ -3,7 +3,7 @@
  * Bump `version` whenever one of them changes: scores from different versions are not comparable.
  */
 export const RULES = {
-  version: "slice-1",
+  version: "slice-2",
   mapId: "highway-fields",
 
   tickRate: 30,
@@ -34,7 +34,7 @@ export const RULES = {
     regenPerS: 1.8,
     regenBelowLean: 0.35,
     drainAboveLean: 0.6,
-    drainPerS: 14,
+    drainPerS: 8,
     bounceAirS: 0.65,
     bounceCooldownS: 1.1,
     lateralInertia: 0.055,
@@ -45,9 +45,11 @@ export const RULES = {
   },
 
   hits: {
-    majorStability: 27,
+    majorStability: 24,
     minorStability: 11,
     waterStability: 3,
+    /** Share of the damage left when the Navigator called the hazard out, because the crew holds on. */
+    bracedFactor: 0.6,
     cooldownS: 0.8,
     waterSlipS: 0.9,
     breakerSafeSpeed: 9.5,
@@ -72,6 +74,7 @@ export const RULES = {
     drop: 25,
     riskyShortcut: 150,
     avoidMajor: 50,
+    perfectBounce: 50,
     objective: 200,
     finishIntact: 500,
     minorHit: -50,
