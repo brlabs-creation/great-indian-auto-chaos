@@ -25,7 +25,7 @@ export function DevPanel() {
       <p>
         worst frame {worstMs.toFixed(0)} ms, work {workMs.toFixed(1)} ms · {tier}
         <br />
-        sharpness {sharpness}{even ? ", even 30" : ""}
+        sharpness {sharpness}{even ? ", even 30" : ""}{" "}
         <br />
         {calls} draws · {(triangles / 1000).toFixed(0)}k triangles
         <br />

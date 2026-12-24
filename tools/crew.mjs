@@ -31,8 +31,9 @@ async function enter(seat, path) {
   await context.addInitScript(() => {
     const Real = window.WebSocket;
     window.WebSocket = class extends Real {
-      constructor(...args) {
-        super(...args);
+      constructor(url, ...rest) {
+        // "Offline" in the browser tools slows down every window of the same browser, so only this page\'s socket is cut.
+        super(window.__offline ? "ws://localhost:9/" : url, ...rest);
         window.__dropSocket = () => this.close();
       }
     };
@@ -148,15 +149,13 @@ try {
   // ---- Reconnect ----
   const lost = pages[1];
   lost.expectErrors = true;
-  // Going offline does not close an open socket in Chrome, so the page's socket is closed as a broken network would.
-  await lost.context().setOffline(true);
-  await lost.evaluate(() => window.__dropSocket?.());
+  await lost.evaluate(() => { window.__offline = true; window.__dropSocket(); });
   await lost.getByRole("alert", { name: "Reconnecting" }).waitFor({ timeout: 20000 });
   await host.getByText("Kabir dropped out. Autopilot is Navigator").waitFor({ timeout: 20000 });
   await shot(lost, "reconnecting");
   await shot(host, "friend-dropped");
   say("the Navigator lost the connection and friends are told");
-  await lost.context().setOffline(false);
+  await lost.evaluate(() => (window.__offline = false));
   await lost.getByRole("alert", { name: "Reconnecting" }).waitFor({ state: "detached", timeout: 15000 });
   await host.getByText("Kabir dropped out").waitFor({ state: "detached", timeout: 5000 });
   say("the Navigator is back in the same seat");

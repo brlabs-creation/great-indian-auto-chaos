@@ -5,6 +5,7 @@ model-hazards,public/assets/models/hazards.glb,tools/build-models.mjs,BR Labs (g
 model-roadside,public/assets/models/roadside.glb,tools/build-models.mjs,BR Labs (generated for this project),Original work,none,yes,n/a,n/a,pending human review,yes
 image-hero-wide,public/assets/images/hero-wide.webp,screenshot of this game,BR Labs,Original work,none,yes,compressed to WebP,n/a,pending human review,yes
 image-hero-tall,public/assets/images/hero-tall.webp,screenshot of this game,BR Labs,Original work,none,yes,compressed to WebP,n/a,pending human review,yes
+image-share,public/assets/images/share.jpg,made from hero-wide.webp by tools/share-image.mjs,BR Labs,Original work,none,yes,cut to 1200x630 and saved as JPEG,n/a,pending human review,yes
 textures-signs-road,drawn at runtime,apps/web/src/game/scene/textures.ts,BR Labs,Original work,none,yes,n/a,n/a,pending human review,yes
 audio-all,synthesised at runtime,apps/web/src/game/audio/engine.ts,BR Labs,Original work,none,yes,n/a,n/a,pending human review,yes
 font-baloo-2,@fontsource-variable/baloo-2,https://github.com/EkType/Baloo2,Ek Type,SIL OFL 1.1,Baloo 2 by Ek Type,yes,none,2026-12-23,pending human review,yes

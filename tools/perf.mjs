@@ -102,5 +102,9 @@ for (let i = 0; i < 6; i++) {
   memory.push(await heap(p.cdp));
 }
 console.log("Entering the game 6 times:", memory.map((m) => `${m.mb} MB, ${m.nodes} nodes, ${m.listeners} listeners`).join(" | "));
+if (memory.at(-1).nodes - memory[2].nodes > 60) {
+  console.log("PROBLEM: every visit leaves something behind in memory");
+  process.exitCode = 1;
+}
 await browser.close();
 console.log("build", execSync("git rev-parse --short HEAD").toString().trim(), new Date().toISOString().slice(0, 10));

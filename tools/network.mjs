@@ -21,8 +21,9 @@ async function open(path = "/play", view = { viewport: { width: 844, height: 390
     localStorage.setItem("auto-chaos:settings", JSON.stringify({ quality: "low", muted: true }));
     const Real = window.WebSocket;
     window.WebSocket = class extends Real {
-      constructor(...args) {
-        super(...args);
+      constructor(url, ...rest) {
+        // "Offline" in the browser tools slows down every window of the same browser, so only this page\'s socket is cut.
+        super(window.__offline ? "ws://localhost:9/" : url, ...rest);
         window.__dropSocket = () => this.close();
       }
     };
@@ -125,8 +126,7 @@ const checks = {
     // Someone who drops out during the countdown sends everyone back to the lobby, so wait for the road.
     await host.waitForTimeout(4000);
     const lost = pages[2];
-    await lost.context().setOffline(true);
-    await lost.evaluate(() => window.__dropSocket());
+    await lost.evaluate(() => { window.__offline = true; window.__dropSocket(); });
     await lost.getByRole("alert", { name: "Reconnecting" }).waitFor();
     await covered.waitFor({ timeout: 6000 });
     await pages[1].getByText("Autopilot is holding your seat").waitFor({ timeout: 2000 });
@@ -150,7 +150,7 @@ const checks = {
     await shot(lost, "seat-lost");
     await host.getByText("Friend 2 left. Autopilot is Jelly Master").waitFor({ timeout: 20000 });
     await shot(host, "friend-left");
-    await lost.context().setOffline(false);
+    await lost.evaluate(() => (window.__offline = false));
     // Late retries must not bring the old "Connection lost" screen back.
     await lost.waitForTimeout(2500);
     await button(lost, "Back to the start").click();

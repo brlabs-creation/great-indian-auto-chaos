@@ -93,6 +93,11 @@ export class ModelLibrary {
     return eyes;
   }
 
+  letGo() {
+    for (const parts of this.models.values()) for (const { geometry } of parts) geometry.dispose();
+    for (const eyes of this.pairs.values()) eyes.dispose();
+  }
+
   group(name: string, shadow = true): Group {
     const group = new Group();
     for (const { surface, geometry } of this.parts(name)) {
@@ -121,6 +126,15 @@ export function loadModels(onLoaded: (name: keyof typeof MODEL_FILES) => void): 
     );
     return new ModelLibrary(files);
   })());
+}
+
+/**
+ * Models and materials live as long as the page, but each renderer that used them listens to them, and would stay in memory
+ * together with its whole screen. Telling them "dispose" makes the renderers let go. The next one uploads them again.
+ */
+export function letGo(): void {
+  for (const m of [...Object.values(SURFACES), ...POOLED.plain.values(), ...POOLED.tinted.values()]) m.dispose();
+  void library?.then((models) => models.letGo());
 }
 
 /** A fixed-size pool of one model, drawn in one call per surface. Call begin(), put() many times, then end(). */

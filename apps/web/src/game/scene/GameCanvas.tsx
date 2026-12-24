@@ -8,7 +8,7 @@ import { BackSide, Color, HalfFloatType, NeutralToneMapping, PCFShadowMap, WebGL
 import { director } from "../director";
 import { useOnline } from "../online/store";
 import { useGame, type Tier } from "../store";
-import { loadModels } from "./assets";
+import { letGo, loadModels } from "./assets";
 import { Governor } from "./governor";
 import { reflections } from "./surroundings";
 import { GameWorld } from "./world";
@@ -64,6 +64,8 @@ function Sky({ colors }: { colors: (typeof PALETTE)[Environment] }) {
 }
 
 const COMPILE_WAIT_MS = 2500;
+const SLOW_FRAME_MS = 45;
+const REST_MS = 12;
 
 /** One entry per tier: what casts a shadow, how many pixels the shadow map has, and how many metres it covers to each side and in depth. */
 const SHADOWS: Record<Tier, { kind: "all" | "auto" | "none"; size: number; reach: number; depth: number }> = {
@@ -184,12 +186,16 @@ function Loop({ running, setSharpness }: { running: boolean; setSharpness: (dpr:
     if (!running) return;
     const { clock } = get();
     let request = 0;
+    let rest: ReturnType<typeof setTimeout> | undefined;
     let last = performance.now();
     clock.elapsedTime = last / 1000;
     const second = { frames: 0, time: 0, worst: 0, work: 0 };
     const frame = (now: number) => {
-      request = requestAnimationFrame(frame);
       const gap = now - last;
+      // Browsers put drawing before network messages. A device that only just manages a frame at a time would read one message
+      // per frame while the server sends 20 a second, and fall further and further behind. A short rest lets it catch up.
+      if (gap > SLOW_FRAME_MS) rest = setTimeout(() => (request = requestAnimationFrame(frame)), REST_MS);
+      else request = requestAnimationFrame(frame);
       // Every second, third or fourth screen refresh, so that frames come evenly spaced.
       if (gap <= 0 || (governor.current?.pace.even && gap < 30)) return;
       last = now;
@@ -218,7 +224,10 @@ function Loop({ running, setSharpness }: { running: boolean; setSharpness: (dpr:
       Object.assign(second, { frames: 0, time: 0, worst: 0, work: 0 });
     };
     request = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(request);
+    return () => {
+      cancelAnimationFrame(request);
+      clearTimeout(rest);
+    };
   }, [running, get, gl, setSharpness]);
 
   // Changing the sharpness clears the canvas. Draw it again before anyone sees that.
@@ -235,7 +244,10 @@ export default function GameCanvas() {
   const [compiled, setCompiled] = useState(false);
   const [sharpness, setSharpness] = useState(1);
   const onCompiled = useCallback(() => setCompiled(true), []);
-  useEffect(() => director.progress("code"), []);
+  useEffect(() => {
+    director.progress("code");
+    return letGo;
+  }, []);
   return (
     <Canvas
       className={`!absolute inset-0 transition-opacity duration-500 ${ready ? "" : "opacity-0"}`}
