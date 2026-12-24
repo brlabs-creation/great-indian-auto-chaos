@@ -1,9 +1,9 @@
 import { RULES, type Role, type SimEvent } from "@auto-chaos/game-core";
-import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, ConeGeometry, AdditiveBlending, ShaderMaterial, TorusGeometry, type Texture } from "three";
+import { AdditiveBlending, BoxGeometry, CircleGeometry, Color, ConeGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3, type Texture } from "three";
 import type { Look } from "@auto-chaos/shared";
 import type { ViewState } from "../session/session";
 import type { ModelLibrary } from "./assets";
-import { Jelly, type JellyShape, type Mood } from "./jelly";
+import { Jelly, type Arms, type JellyShape, type Mood } from "./jelly";
 import { Spring, damp } from "./spring";
 import { signTexture } from "./textures";
 
@@ -15,12 +15,29 @@ export const CREW: Record<Role, { shape: JellyShape; color: string }> = {
 };
 export const HERO_COLOR = "#ffa313";
 
+/** Middle of the painted panel on the right side. */
+const PANEL = { x: 0.795, y: 0.7, z: 0.66 };
+
 const SEATS: Record<Role, [number, number, number, number]> = {
   driver: [0, 0.86, -0.42, Math.PI],
   navigator: [-0.44, 0.98, 0.78, 0],
   jelly_master: [0, 0.98, 0.78, 0],
   chaos_manager: [0.44, 0.98, 0.78, 0],
 };
+
+const HAND = 0.1;
+/** Seconds from the roof to the road. */
+export const FALL_S = 1.21;
+/** Seconds one crew member needs to hop out at the dhaba, and where each of them lands beside the auto. */
+const HOP_S = 0.62;
+const LANDING: Record<Role, [number, number]> = { driver: [1.75, -1.5], navigator: [2.2, -0.35], jelly_master: [1.75, 0.8], chaos_manager: [2.4, 1.6] };
+/** How low the auto sits at 3, 2 and 1 before it jumps off the line. */
+const SQUAT = 0.035;
+/** Marks a crash leaves for the rest of the run: position and turn on the body. */
+const SCARS: [number, number, number, number, number][] = [[0.42, 0.93, 1.33, 0, 0.5], [-0.5, 0.88, 1.36, 0, -0.35], [0.8, 0.62, 0.5, Math.PI / 2, 0.3], [-0.8, 0.66, 0.2, Math.PI / 2, -0.4]];
+
+/** A hanging thing: it swings when the auto turns, brakes or jumps. */
+type Dangler = { group: Group; x: Spring; z: Spring; weight: number };
 
 const REACTS: Partial<Record<SimEvent["type"], Role>> = {
   ping: "navigator",
@@ -39,6 +56,17 @@ export type AutoMotion = {
   magnet: boolean;
   /** Seconds since the jelly was thrown off, or null while it is still aboard. */
   ejected: number | null;
+  /** Seconds since the auto stopped at the dhaba, or null. The crew hops out. */
+  arrived: number | null;
+  /** 3, 2, 1 while waiting for the start, otherwise 0. */
+  squat: number;
+  /** Something big is about to hit. The crew covers its eyes. */
+  brace: boolean;
+  lights: boolean;
+  /** Dark enough to see the light on the road. */
+  dark: boolean;
+  /** Less motion: nothing pulses, stretches or shakes for show. */
+  calm: boolean;
 };
 
 /** The shared auto with its crew, the jelly on the roof and the three power-up effects. */
@@ -62,6 +90,19 @@ export class AutoRig {
   private sideways = 0;
   private time = 0;
   private lastAir = 0;
+  private wasLow = 0;
+  private duck = 0;
+  private danger = false;
+  private readonly shell = new Spring(210, 15);
+  private stretch = 0;
+  private readonly danglers: Dangler[] = [];
+  private readonly scars: Mesh[] = [];
+  private scarred = 0;
+  private readonly beam: Mesh<CircleGeometry, MeshBasicMaterial>;
+  private readonly lamp: Mesh<CircleGeometry, MeshBasicMaterial>;
+  private readonly hands: InstancedMesh<SphereGeometry, MeshStandardMaterial>;
+  private readonly m = new Matrix4();
+  private readonly size = new Vector3();
 
   constructor(models: ModelLibrary) {
     this.chassis.add(models.group("auto"));
@@ -92,6 +133,34 @@ export class AutoRig {
     };
     this.crew = { driver: seat("driver", 0), navigator: seat("navigator", 1), jelly_master: seat("jelly_master", 2), chaos_manager: seat("chaos_manager", 3) };
     this.group.add(this.chassis);
+
+    const mitt = new SphereGeometry(HAND, 12, 8);
+    this.hands = new InstancedMesh(mitt, new MeshStandardMaterial({ roughness: 0.2, envMapIntensity: 1 }), 8);
+    this.hands.frustumCulled = false;
+    Object.keys(this.crew).forEach((role, i) => [0, 1].forEach((k) => this.hands.setColorAt(i * 2 + k, new Color(CREW[role as Role].color))));
+    this.chassis.add(this.hands);
+    this.owned.push(mitt, this.hands.material, this.hands);
+
+    this.addScars();
+    const shine = new CircleGeometry(0.15, 20).rotateY(Math.PI);
+    this.lamp = new Mesh(shine, new MeshBasicMaterial({ color: "#fff6c8", toneMapped: false }));
+    this.lamp.position.set(0, 0.83, -1.49);
+    // A pool of light on the road. Seen from behind, a cone of light would sit on top of the jelly.
+    const pool = new CircleGeometry(1, 24).rotateX(-Math.PI / 2).scale(1.5, 1, 3.2);
+    this.beam = new Mesh(pool, new MeshBasicMaterial({ color: "#ffe08a", transparent: true, opacity: 0.2, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
+    this.beam.position.set(0, 0.06, -5.4);
+    this.chassis.add(this.lamp, this.beam);
+    this.owned.push(shine, pool, this.lamp.material, this.beam.material);
+    this.hang(models, "charm", [[-0.98, 1.72, 0.9]], 1);
+    this.hang(models, "tassel", [[-0.72, 1.6, 1.22], [0.72, 1.6, 1.22]], 0.7);
+    for (const side of [-1, 1]) {
+      const panel = this.extra(models, "side_panel");
+      if (!panel) break;
+      // Bolted over the wheel arch, just clear of it.
+      panel.position.set(side * PANEL.x, PANEL.y, PANEL.z);
+      panel.scale.x = side;
+      this.chassis.add(panel);
+    }
 
     this.bubble = new Mesh(
       new SphereGeometry(1, 32, 20),
@@ -137,6 +206,47 @@ export class AutoRig {
     }
   }
 
+  /** Decorations are built by tools/build-models.mjs. The auto also works without them. */
+  private extra(models: ModelLibrary, name: string): Group | null {
+    try {
+      return models.group(name);
+    } catch {
+      return null;
+    }
+  }
+
+  private hang(models: ModelLibrary, name: string, at: [number, number, number][], weight: number) {
+    for (const [x, y, z] of at) {
+      const group = this.extra(models, name);
+      if (!group) return;
+      group.position.set(x, y, z);
+      this.chassis.add(group);
+      this.danglers.push({ group, x: new Spring(46, 2.6), z: new Spring(46, 2.6), weight });
+    }
+  }
+
+  /** Sticking plasters, two strips each. They are hidden until a crash earns them. */
+  private addScars() {
+    const strip = new BoxGeometry(0.42, 0.13, 0.02);
+    const paint = new MeshBasicMaterial({ color: "#ffe3b8" });
+    const plank = new BoxGeometry(0.95, 0.17, 0.05);
+    const wood = new MeshBasicMaterial({ color: "#e8363d" });
+    this.owned.push(strip, paint, plank, wood);
+    SCARS.forEach(([x, y, z, yaw, tilt], i) => {
+      const scar = new Mesh(i === 1 ? plank : strip, i === 1 ? wood : paint);
+      if (i !== 1) {
+        const across = new Mesh(strip, paint);
+        across.rotation.z = Math.PI / 2;
+        scar.add(across);
+      }
+      scar.position.set(x, y, z);
+      scar.rotation.set(0, yaw, tilt);
+      scar.visible = false;
+      this.scars.push(scar);
+      this.chassis.add(scar);
+    });
+  }
+
   wear(looks: Partial<Record<Role, Look>>) {
     for (const [role, jelly] of Object.entries(this.crew)) jelly.wear(looks[role as Role] ?? "none");
   }
@@ -155,6 +265,21 @@ export class AutoRig {
     board(["BR 04 JELLY"], 0.6, 0.145, 0.5, 1.439, { bg: "#ffb21a", ink: "#241547", accent: "#ffb21a" });
   }
 
+  /** The brand's mark as supplied: small stickers on both sides and one at the back. */
+  brand(logo: Texture) {
+    const material = new MeshBasicMaterial({ map: logo, transparent: true });
+    const size = 0.27;
+    const face = new PlaneGeometry(size, size);
+    this.owned.push(face, material);
+    for (const [x, y, z, turn] of [[0.41, 0.53, 1.43, 0], [PANEL.x + 0.034, PANEL.y, PANEL.z, Math.PI / 2], [-PANEL.x - 0.034, PANEL.y, PANEL.z, -Math.PI / 2]] as const) {
+      const sticker = new Mesh(face, material);
+      sticker.position.set(x, y, z);
+      sticker.rotation.y = turn;
+      if (turn === 0) sticker.scale.setScalar(0.72);
+      this.chassis.add(sticker);
+    }
+  }
+
   /** Visual reaction to something the rules reported. */
   react(e: SimEvent) {
     const all = Object.values(this.crew);
@@ -162,15 +287,19 @@ export class AutoRig {
       case "major_hit":
         this.heave.kick(2.2);
         this.nose.kick(-3.2);
-        this.hero.impulse(6);
-        this.hero.startle(1.1);
-        all.forEach((j) => (j.impulse(5), j.startle(1)));
+        // About a quarter wider at the worst moment.
+        this.hero.impulse(8);
+        this.hero.startle(0.6);
+        all.forEach((j) => (j.impulse(6.5), j.startle(0.6)));
+        if (this.scarred < this.scars.length) this.scars[e.hazard === "barrier" && !this.scars[1]!.visible ? 1 : this.scars.findIndex((s, i) => !s.visible && (i !== 1 || this.scarred === 3))]!.visible = true;
+        this.scarred = this.scars.filter((s) => s.visible).length;
         break;
       case "minor_hit":
         this.heave.kick(2.6);
         this.nose.kick(1.4);
         this.hero.impulse(4.5);
         this.hero.startle(0.6);
+        this.hero.sway(4.5);
         all.forEach((j) => (j.impulse(3.5), j.startle(0.5)));
         break;
       case "smooth_breaker":
@@ -183,6 +312,12 @@ export class AutoRig {
       case "shield_block":
         this.nose.kick(-1.2);
         this.hero.impulse(2.5);
+        break;
+      case "bounce_early":
+        this.hero.sway(6);
+        break;
+      case "avoid_major":
+        this.duck = 0.42;
         break;
       case "drop":
         this.hero.impulse(1.5);
@@ -210,7 +345,12 @@ export class AutoRig {
     const side = Math.max(-1, Math.min(1, this.sideways / 45));
 
     const rumble = Math.sin(this.time * 31) * 0.006 * Math.min(1, view.speed / 12);
-    this.chassis.position.y = Math.max(-0.12, this.heave.step(dt)) + rumble;
+    const low = m.squat > 0 ? -SQUAT * (4 - m.squat) : 0;
+    if (this.wasLow < 0 && low === 0) this.heave.kick(1.6);
+    this.wasLow = low;
+    this.stretch = damp(this.stretch, m.turbo && !m.calm ? 1 : 0, 9, dt);
+    this.chassis.scale.set(1 - 0.03 * this.stretch, 1 - 0.03 * this.stretch, 1 + 0.08 * this.stretch);
+    this.chassis.position.y = Math.max(-0.12, this.heave.step(dt, low)) + rumble;
     this.chassis.rotation.z = this.roll.step(dt, side * 0.12 + view.lateralVelocity * 0.006);
     this.chassis.rotation.x = this.nose.step(dt, push * 0.09);
     this.wheels.forEach(({ spin, steer }, i) => {
@@ -221,7 +361,10 @@ export class AutoRig {
     // The roof jelly: hop while in the air, flat landing, then wobble.
     if (this.lastAir > 0 && view.air <= 0) this.hero.impulse(5.5);
     this.lastAir = view.air;
-    const mood: Mood = m.stability < 30 || Math.abs(view.lean) > 0.6 ? "worried" : "calm";
+    this.danger = m.stability < 35 && m.ejected === null && m.arrived === null;
+    const mood: Mood = this.danger || Math.abs(view.lean) > 0.6 ? "worried" : "calm";
+    // One beat a second, together with the heartbeat and the pulsing gauge.
+    const nervous = this.danger ? Math.sin(this.time * 9) * 0.07 + Math.sign(view.lean || 1) * 0.16 : 0;
     if (m.ejected === null) {
       const t = view.air > 0 ? 1 - view.air / RULES.jelly.bounceAirS : 0;
       this.hero.group.position.set(view.lean * 0.2, view.air > 0 ? 4 * 1.25 * t * (1 - t) : 0, 0);
@@ -229,16 +372,47 @@ export class AutoRig {
     } else {
       const t = m.ejected;
       const way = Math.sign(view.lean) || 1;
-      this.hero.group.position.set(way * (0.2 + 3.6 * Math.min(t, 1.35)), Math.max(-1.95, 5.2 * t - 6.2 * t * t), -1.5 * Math.min(t, 1.35));
-      this.hero.group.rotation.z = t < 1.35 ? -way * t * 4.65 : 0;
+      const fall = Math.min(t, FALL_S);
+      // One bounce on the road, then it stays there and wobbles.
+      const after = Math.max(0, t - FALL_S) / 0.55;
+      const hop = after > 0 && after < 1 ? 4 * 0.75 * after * (1 - after) : 0;
+      this.hero.group.position.set(way * (0.2 + 3 * fall + 0.7 * Math.min(1, after)), t < FALL_S ? Math.max(-1.95, 5.2 * t - 6.2 * t * t) : -1.95 + hop, 0.6 * fall);
+      this.hero.group.rotation.z = t < FALL_S ? -way * t * 4.65 : 0;
       this.hero.startle(0.2);
     }
-    this.hero.update(dt, { lean: m.ejected === null ? view.lean : 0, pushX: -side * 0.45, pushZ: push * 0.55, mood });
-    for (const [role, jelly] of Object.entries(this.crew)) {
+    this.hero.update(dt, { lean: m.ejected === null ? view.lean + nervous : 0, pushX: -side * 0.45, pushZ: push * 0.55, mood });
+    this.duck = Math.max(0, this.duck - dt);
+    const ducking = this.duck > 0 ? Math.sin((this.duck / 0.42) * Math.PI) : 0;
+    Object.entries(this.crew).forEach(([name, jelly], i) => {
+      const role = name as Role;
       const flip = role === "driver" ? -1 : 1;
+      const [x, y, z, turn] = SEATS[role];
+      const idle = this.time + i * 1.9;
+      const g = jelly.group;
       if (m.ejected !== null) jelly.startle(0.2);
-      jelly.update(dt, { pushX: -side * 0.7 * flip, pushZ: push * 0.6 * flip, mood });
-    }
+      const out = m.arrived === null ? 0 : Math.min(1, Math.max(0, (m.arrived - 0.25 - i * 0.16) / HOP_S));
+      const [toX, toZ] = LANDING[role];
+      // On the ground they jump for joy, each in their own time.
+      const joy = out === 1 ? Math.abs(Math.sin((idle - i) * 5.2)) * 0.32 * (m.calm ? 0.3 : 1) : 0;
+      const lift = m.turbo && !m.calm ? Math.abs(Math.sin(this.time * 15 + i)) * 0.07 : 0;
+      g.position.set(x + (toX - x) * out, y * (1 - out) + 4 * 0.9 * out * (1 - out) + joy + lift - ducking * 0.2, z + (toZ - z) * out);
+      // Everyone has a habit: the Driver nods, the Navigator looks around, the Jelly Master looks up, the Chaos Manager fidgets.
+      const look = role === "navigator" ? Math.sin(idle * 1.1) * 0.35 : role === "chaos_manager" ? Math.sin(idle * 6) * 0.06 * (Math.sin(idle * 0.8) > 0.2 ? 1 : 0) : 0;
+      const nod = role === "jelly_master" ? -0.12 - Math.max(0, Math.sin(idle * 0.9)) * 0.16 : role === "driver" ? Math.max(0, Math.sin(idle * 2.2)) * 0.08 : 0;
+      g.rotation.set(nod * (1 - out), turn + look * (1 - out) + (-turn - 0.35) * out, -view.lateralVelocity * 0.035 * flip * (1 - out));
+      const arms: Arms = out === 1 || (m.turbo && !m.calm) ? "up" : m.brace || m.ejected !== null ? "cover" : "rest";
+      jelly.update(dt, { pushX: -side * 0.7 * flip, pushZ: push * 0.6 * flip, mood, arms });
+      g.updateMatrix();
+      jelly.hands.forEach((hand, k) => this.hands.setMatrixAt(i * 2 + k, this.m.makeTranslation(hand).premultiply(g.matrix)));
+    });
+    this.hands.instanceMatrix.needsUpdate = true;
+
+    this.danglers.forEach(({ group, x, z, weight }, i) => {
+      group.rotation.z = Math.max(-0.9, Math.min(0.9, x.step(dt, (-side * 0.9 + Math.sin(this.time * 3 + i) * 0.05) * weight)));
+      group.rotation.x = Math.max(-0.7, Math.min(0.7, z.step(dt, (push * 0.7 + this.heave.velocity * 0.12) * weight)));
+    });
+    this.lamp.visible = m.lights;
+    this.beam.visible = m.lights && m.dark;
 
     // Shield flickers in its last second so nobody is surprised when it ends.
     const { uPower, uTime } = this.bubble.material.uniforms as { uPower: { value: number }; uTime: { value: number } };
@@ -246,6 +420,9 @@ export class AutoRig {
     uPower.value = damp(uPower.value, m.shield > 0 ? flicker : 0, 14, dt);
     uTime.value = this.time;
     this.bubble.visible = uPower.value > 0.02;
+    // Blown up like a balloon: a little too big first, then the right size.
+    const blown = Math.max(0.05, this.shell.step(dt, m.shield > 0 ? 1 : 0.55));
+    this.bubble.scale.copy(this.size.set(1.75, 2.0, 2.3)).multiplyScalar(m.calm ? 1 : blown);
 
     const thrust = damp(this.flames.scale.z, m.turbo ? 1 : 0.001, 12, dt);
     this.flames.visible = thrust > 0.03;

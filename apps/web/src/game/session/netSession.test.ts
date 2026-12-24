@@ -26,7 +26,7 @@ class Lab {
     readonly me: Role,
   ) {
     for (const r of ROLES) this.seats.claim(r, r === me ? "me" : "pilot");
-    this.client = new NetSession("CHAOS", (role, input) => {
+    this.client = new NetSession("CHAOS", "highway-fields", (role, input) => {
       const seq = this.seq++;
       this.post(this.up, () => {
         if (!this.seats.accept(this.controls, { playerId: "me", role, seq, input })) this.ack = seq;

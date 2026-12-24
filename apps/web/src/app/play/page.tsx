@@ -37,6 +37,7 @@ export default async function PlayPage({ searchParams }: PageProps<"/play">) {
   return (
     <GameApp
       road={text(q.road)?.toUpperCase() ?? null}
+      place={challenge?.mapId ?? text(q.place)}
       invite={room?.toUpperCase().slice(0, 12) ?? null}
       dev={q.dev === "1"}
       challenge={challenge}

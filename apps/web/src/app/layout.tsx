@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "The Great Indian Auto Chaos",
-  description: "One auto. Four friends. Zero coordination. A four-role browser party game.",
+  description: "India is chaotic. Your auto is even worse. A browser party game for four friends in one auto.",
 };
 
 export const viewport: Viewport = {

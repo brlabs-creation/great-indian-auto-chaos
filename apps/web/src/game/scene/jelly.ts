@@ -1,10 +1,12 @@
-import { Color, Group, Mesh, MeshStandardMaterial, Vector2 } from "three";
+import { Color, Group, Mesh, MeshStandardMaterial, Vector2, Vector3 } from "three";
 import type { Look } from "@auto-chaos/shared";
 import { SURFACES, type ModelLibrary } from "./assets";
 import { Spring } from "./spring";
 
 export type JellyShape = "pudding" | "drop" | "cube" | "bean" | "star";
 export type Mood = "calm" | "worried" | "shocked";
+/** What the little arms do. */
+export type Arms = "rest" | "up" | "cover";
 
 /** Where the face sits on each body: height, distance out, and gap between the eyes. */
 const FACE: Record<JellyShape, { y: number; z: number; gap: number; size: number }> = {
@@ -15,7 +17,11 @@ const FACE: Record<JellyShape, { y: number; z: number; gap: number; size: number
   star: { y: 0.42, z: 0.21, gap: 0.13, size: 1.05 },
 };
 
-/** Bends and ripples the body in the vertex shader and adds a cheap light-through-jelly glow. */
+/**
+ * Bends and ripples the body in the vertex shader, and paints it as if light went through:
+ * deep colour where the jelly is thick, pale at its edges, a bright band at the back and one sharp highlight.
+ * Real transmission would draw the whole scene a second time.
+ */
 function jellyMaterial(color: string) {
   const uniforms = { uBend: { value: new Vector2() }, uRipple: { value: 0 }, uTime: { value: 0 } };
   const material = new MeshStandardMaterial({ color: new Color(color), vertexColors: true, roughness: 0.16, envMapIntensity: 1.1 });
@@ -33,8 +39,17 @@ function jellyMaterial(color: string) {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",
       `#include <emissivemap_fragment>
-      float jellyRim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0);
-      totalEmissiveRadiance += diffuseColor.rgb * (0.16 + 0.6 * jellyRim);`,
+      vec3 jellyEye = normalize(vViewPosition);
+      float jellyFacing = abs(dot(jellyEye, normal));
+      float jellyRim = pow(1.0 - jellyFacing, 2.2);
+      vec3 jellyDeep = diffuseColor.rgb * diffuseColor.rgb;
+      vec3 jellyPale = mix(diffuseColor.rgb, vec3(1.0, 0.97, 0.9), 0.45);
+      // Light comes from the upper left behind the jelly, so the far lower edge glows.
+      float jellyBack = smoothstep(0.1, 0.95, dot(normal, normalize(vec3(0.55, -0.6, 0.25)))) * (1.0 - 0.5 * jellyFacing);
+      vec3 jellyShine = normalize(vec3(-0.42, 0.72, 0.62));
+      float jellySpot = smoothstep(0.972, 0.982, dot(normal, normalize(jellyShine + jellyEye)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(jellyPale, jellyDeep, smoothstep(0.25, 1.0, jellyFacing)), 0.5);
+      totalEmissiveRadiance += diffuseColor.rgb * 0.17 + jellyPale * (0.55 * jellyRim + 0.42 * jellyBack) + vec3(0.75 * jellySpot);`,
     );
   };
   return { material, uniforms };
@@ -42,6 +57,9 @@ function jellyMaterial(color: string) {
 
 /** Where a hat sits on each body. */
 const TOP: Record<JellyShape, number> = { pudding: 0.7, drop: 0.6, cube: 0.64, bean: 0.71, star: 0.8 };
+
+/** Width between the hands, height and distance out, for each thing they do. */
+const ARMS: Record<Arms, [number, number, number]> = { rest: [0.98, 0.22, 0.14], up: [0.9, 0.86, 0.04], cover: [0.3, 0, 0.1] };
 
 export class Jelly {
   readonly group = new Group();
@@ -62,6 +80,9 @@ export class Jelly {
   private shock = 0;
   private worn: Look = "none";
   private extra: Group | null = null;
+  /** Where the two hands are, seen from the jelly itself. The auto draws all of them in one call. */
+  readonly hands = [new Vector3(), new Vector3()] as const;
+  private readonly armAt: [number, number, number] = [...ARMS.rest];
 
   constructor(private readonly models: ModelLibrary, private readonly shape: JellyShape, color: string, phase = 0) {
     this.time = phase * 1.7;
@@ -87,6 +108,12 @@ export class Jelly {
       this.body.add(this.topping);
     }
     this.group.add(this.body);
+  }
+
+  /** A sideways shove, for a bounce that went wrong. */
+  sway(strength: number) {
+    this.swayX.kick(strength);
+    this.ripple = Math.min(0.09, this.ripple + 0.05);
   }
 
   wear(look: Look) {
@@ -115,7 +142,7 @@ export class Jelly {
   }
 
   /** `pushX` and `pushZ` are the accelerations the jelly feels, `lean` runs from -1 to 1. */
-  update(dt: number, motion: { pushX?: number; pushZ?: number; lean?: number; mood?: Mood } = {}) {
+  update(dt: number, motion: { pushX?: number; pushZ?: number; lean?: number; mood?: Mood; arms?: Arms } = {}) {
     this.time += dt;
     this.shock = Math.max(0, this.shock - dt);
     this.ripple *= Math.exp(-3 * dt);
@@ -138,6 +165,14 @@ export class Jelly {
     this.topping?.position.set(bendX * 0.44, 0.64, bendZ * 0.44);
 
     if (this.extra && this.worn !== "shades") this.extra.position.set(bendX * TOP[this.shape] ** 2, TOP[this.shape], bendZ * TOP[this.shape] ** 2);
+
+    const arms = motion.arms ?? "rest";
+    const goal = ARMS[arms];
+    const near = 1 - Math.exp(-16 * dt);
+    const high = (arms === "cover" ? y : goal[1]) + (arms === "up" ? Math.sin(this.time * 17) * 0.05 : 0);
+    [goal[0], high, arms === "cover" ? z + goal[2] : goal[2]].forEach((to, i) => (this.armAt[i]! += (to - this.armAt[i]!) * near));
+    const [width, height, out] = this.armAt;
+    this.hands.forEach((hand, i) => hand.set((i - 0.5) * width * wide + bendX * height * height, height * stretch, out * wide + bendZ * height * height));
 
     const mood: Mood = this.shock > 0 ? "shocked" : (motion.mood ?? "calm");
     this.smile.visible = mood === "calm";

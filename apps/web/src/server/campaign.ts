@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
-import { RULES } from "@auto-chaos/game-core";
+import { PLACES } from "@auto-chaos/game-core";
 import { ENVIRONMENTS, type Environment } from "@auto-chaos/shared";
 import { seal, unseal } from "@auto-chaos/shared/signing";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { audit, can, type Admin } from "./admin";
 import { db, json, type Query } from "./db";
 import { env } from "./env";
 
-export const MAPS = [RULES.mapId] as const;
+export const MAPS = PLACES.map((p) => p.id);
 export type EventStatus = "draft" | "published" | "unpublished";
 export type CampaignEvent = {
   id: string;

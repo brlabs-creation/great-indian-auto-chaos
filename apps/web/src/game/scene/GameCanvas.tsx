@@ -1,36 +1,57 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ROLES, type Role } from "@auto-chaos/game-core";
-import type { Environment, Look } from "@auto-chaos/shared";
+import { ROLES, placeById, type Role } from "@auto-chaos/game-core";
+import type { Look } from "@auto-chaos/shared";
 import { Suspense, lazy, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BackSide, Color, HalfFloatType, NeutralToneMapping, PCFShadowMap, WebGLRenderTarget, WebGLRenderer, type DirectionalLight, type Mesh, type PerspectiveCamera } from "three";
+import { BackSide, Color, HalfFloatType, NeutralToneMapping, PCFShadowMap, SRGBColorSpace, TextureLoader, type Texture, WebGLRenderTarget, WebGLRenderer, type DirectionalLight, type Mesh, type PerspectiveCamera } from "three";
 import { director } from "../director";
 import { useOnline } from "../online/store";
 import { useGame, type Tier } from "../store";
-import { letGo, loadModels } from "./assets";
+import { hasPacks, letGo, loadModels, loadPacks, type Pack } from "./assets";
 import { Governor } from "./governor";
 import { reflections } from "./surroundings";
+import { HORIZONS, paletteOf, type Palette } from "./theme";
 import { GameWorld } from "./world";
+import { brandLogoUrl } from "@/brand/brand";
 
 const loadEffects = () => import("./Effects");
 const Effects = lazy(loadEffects);
 
 const SUN = [26, 38, 16] as const;
 
-/** Colours only. The road and the rules are the same in both. */
-const PALETTE: Record<Environment, { top: string; mid: string; haze: string; sun: string; sunPower: number; ground: string; air: string; glow: string }> = {
-  day: { top: "#2f9bea", mid: "#8fd8f7", haze: "#ffe9c9", sun: "#ffeecb", sunPower: 2.35, ground: "#d9a964", air: "#c4e6ff", glow: "#a9d8f5" },
-  sunset: { top: "#4b3f9e", mid: "#f58a7a", haze: "#ffd0a0", sun: "#ffd2a1", sunPower: 2.35, ground: "#c99a7a", air: "#dcc6f2", glow: "#d9b7d8" },
-};
-
 /** Sky dome, sun disc and far hills. It travels with the camera, so it never gets closer. */
-function Sky({ colors }: { colors: (typeof PALETTE)[Environment] }) {
+/** The colours and shapes of the place this crew drives through. */
+function useTheme() {
+  const place = useGame((s) => s.place);
+  const environment = useGame((s) => s.environment);
+  return useMemo(() => {
+    const { scenery } = placeById(place);
+    return { place, scenery, colors: paletteOf(scenery.sky, environment), horizon: HORIZONS[scenery.horizon] };
+  }, [place, environment]);
+}
+
+/** Everything a place needs besides the models of every road. */
+const packsOf = (place: string): Pack[] => [...placeById(place).scenery.packs, "treats"];
+
+let logo: Texture | null = null;
+/** The brand's mark for the painted signs. Null where it may not appear: the sign then stays plain. */
+function logoFor(place: "auto" | "pit_stops"): Texture | null {
+  const src = brandLogoUrl(place);
+  if (!src) return null;
+  if (!logo) {
+    logo = new TextureLoader().load(src);
+    logo.colorSpace = SRGBColorSpace;
+  }
+  return logo;
+}
+
+function Sky({ colors, horizon }: { colors: Palette; horizon: (typeof HORIZONS)[keyof typeof HORIZONS] }) {
   const ref = useRef<Mesh>(null);
-  const uniforms = useMemo(() => ({ uTop: { value: new Color(colors.top) }, uMid: { value: new Color(colors.mid) }, uHaze: { value: new Color(colors.haze) } }), [colors]);
+  const uniforms = useMemo(() => ({ uTop: { value: new Color(colors.top) }, uMid: { value: new Color(colors.mid) }, uHaze: { value: new Color(colors.haze) }, uFar: { value: new Color(horizon.far) }, uNear: { value: new Color(horizon.near) }, uHeight: { value: horizon.height }, uShape: { value: horizon.shape }, uClouds: { value: colors.clouds } }), [colors, horizon]);
   useFrame(({ camera }) => ref.current?.position.copy(camera.position));
   return (
-    <mesh ref={ref} scale={400} renderOrder={-10} frustumCulled={false}>
+    <mesh key={`${horizon.far}${colors.top}`} ref={ref} scale={400} renderOrder={-10} frustumCulled={false}>
       <sphereGeometry args={[1, 40, 24]} />
       <shaderMaterial
         side={BackSide}
@@ -39,8 +60,13 @@ function Sky({ colors }: { colors: (typeof PALETTE)[Environment] }) {
         fog={false}
         uniforms={uniforms}
         vertexShader="varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }"
-        fragmentShader={`varying vec3 vDir; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHaze;
+        fragmentShader={`varying vec3 vDir; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHaze; uniform vec3 uFar; uniform vec3 uNear; uniform vec2 uHeight; uniform float uShape; uniform float uClouds;
           float ridge(float a, float f, float p){ return 0.5 + 0.28*sin(a*f+p) + 0.16*sin(a*f*2.7+p*2.0) + 0.06*sin(a*f*6.1+p); }
+          // Shapes at the end of the view: 0 round hills, 1 sharp peaks, 2 roofs of a city, 3 the sea.
+          float rnd(float n){ return fract(sin(n * 91.7) * 4375.85); }
+          float peaks(float a, float f, float p){ float x = a*f+p; float i = floor(x); float t = fract(x); float h = mix(rnd(i), rnd(i+1.0), t); return 0.35 + 0.5*h + 0.24*abs(fract(x*2.3)-0.5) + 0.08*abs(fract(x*7.1)-0.5); }
+          float roofs(float a, float f, float p){ float x = a*f+p; float i = floor(x); return 0.15 + 0.85*rnd(i)*step(0.12, fract(x)) ; }
+          float skyline(float a, float f, float p){ return uShape < 0.5 ? ridge(a, f, p) : uShape < 1.5 ? peaks(a, f*1.2, p+20.0) : uShape < 2.5 ? roofs(a, f*5.0, p) : 0.5; }
           float puff(vec2 p, vec2 c, float r){ vec2 d = (p-c)*vec2(1.0, 2.6); return smoothstep(r, r*0.86, length(d)); }
           void main(){
             vec3 d = normalize(vDir); float a = atan(d.x, -d.z); float y = d.y;
@@ -50,10 +76,13 @@ function Sky({ colors }: { colors: (typeof PALETTE)[Environment] }) {
             float c = 0.0;
             for (int i = 0; i < 9; i++) { float k = float(i); vec2 at = vec2(-3.0 + k*0.72, 0.2 + 0.13*fract(k*0.618));
               vec2 p = vec2(a, y); c = max(c, puff(p, at, 0.11)); c = max(c, puff(p, at + vec2(0.1, -0.008), 0.085)); c = max(c, puff(p, at - vec2(0.1, 0.012), 0.075)); }
-            col = mix(col, vec3(1.0, 0.98, 0.94), c * 0.9);
-            float far = ridge(a, 3.0, 1.0) * 0.095 + 0.012; float near = ridge(a, 5.0, 4.0) * 0.05 + 0.004;
-            col = mix(col, mix(uHaze, vec3(0.45,0.68,0.86), 0.62), smoothstep(far+0.002, far-0.002, y));
-            col = mix(col, mix(uHaze, vec3(0.42,0.72,0.5), 0.6), smoothstep(near+0.002, near-0.002, y));
+            col = mix(col, vec3(1.0, 0.98, 0.94), c * uClouds);
+            float far = skyline(a, 3.0, 1.0) * uHeight.x + 0.012; float near = (uShape > 0.5 && uShape < 1.5 ? ridge(a, 5.0, 4.0) : skyline(a, 5.0, 4.0)) * uHeight.y + 0.004;
+            vec3 farCol = mix(uHaze, uFar, 0.62);
+            // Snow lies on the upper part of the peaks, with a ragged edge.
+            if (uShape > 0.5 && uShape < 1.5) farCol = mix(farCol, vec3(0.97, 0.985, 1.0), smoothstep(0.0, 0.012, y - far * 0.52 - 0.02 * sin(a * 47.0) * sin(a * 21.0)));
+            col = mix(col, farCol, smoothstep(far+0.002, far-0.002, y));
+            col = mix(col, mix(uHaze, uNear, 0.6), smoothstep(near+0.002, near-0.002, y));
             col = mix(col, uHaze, smoothstep(0.012, -0.02, y));
             gl_FragColor = vec4(col, 1.0);
             #include <colorspace_fragment>
@@ -99,7 +128,9 @@ function World({ onCompiled }: { onCompiled: () => void }) {
   const compiling = useRef<Promise<void> | null>(null);
   const frames = useRef(0);
   const { scene, gl, camera } = useThree();
-  const colors = PALETTE[useGame((s) => s.environment)];
+  const { colors } = useTheme();
+  const place = useGame((s) => s.place);
+  const [here, setHere] = useState("");
   const room = useOnline((s) => s.room);
   const mode = useGame((s) => s.mode);
   const myLook = useGame((s) => s.look);
@@ -108,11 +139,29 @@ function World({ onCompiled }: { onCompiled: () => void }) {
     looks.current = room ? Object.fromEntries(room.crew.map((p) => [p.role, p.look])) : mode === "all" ? Object.fromEntries(ROLES.map((r) => [r, myLook])) : { [mode]: myLook };
   }, [room, mode, myLook]);
 
+  // The extra models of this place. Until they are here, the last world is gone and the loading screen stands in.
+  useEffect(() => {
+    let current = true;
+    if (!hasPacks(packsOf(place))) director.waitFor("place");
+    loadPacks(packsOf(place)).then(
+      () => {
+        if (!current) return;
+        setHere(place);
+        director.progress("place");
+      },
+      (error: unknown) => {
+        console.error("A place could not be loaded", error);
+        if (current) director.fail("load_failed");
+      },
+    );
+    return () => void (current = false);
+  }, [place]);
+
   useEffect(() => {
     const session = director.session;
-    if (!session) return;
+    if (!session || !hasPacks(packsOf(session.course.placeId))) return;
     const tier = useGame.getState().tier;
-    const world = new GameWorld(session.course, models, { density: tier === "high" ? 1 : 0.6 });
+    const world = new GameWorld(session.course, models, { density: tier === "high" ? 1 : 0.6, stallLogo: logoFor("pit_stops"), autoLogo: logoFor("auto") });
     world.setShadows(SHADOWS[tier].kind);
     live.current = world;
     scene.add(world.group);
@@ -135,7 +184,7 @@ function World({ onCompiled }: { onCompiled: () => void }) {
       // Three.js waits forever for shaders that are thrown away while they compile, for example when someone starts early.
       void compiling.current?.then(() => world.dispose());
     };
-  }, [models, runId, scene, gl, camera, onCompiled]);
+  }, [models, runId, here, scene, gl, camera, onCompiled]);
 
   useFrame(({ camera }, delta) => {
     const events = director.tick(delta);
@@ -240,7 +289,7 @@ function Loop({ running, setSharpness }: { running: boolean; setSharpness: (dpr:
 export default function GameCanvas() {
   const tier = useGame((s) => s.tier);
   const ready = useGame((s) => s.ready);
-  const colors = PALETTE[useGame((s) => s.environment)];
+  const { colors, horizon, scenery } = useTheme();
   const [compiled, setCompiled] = useState(false);
   const [sharpness, setSharpness] = useState(1);
   const onCompiled = useCallback(() => setCompiled(true), []);
@@ -280,9 +329,9 @@ export default function GameCanvas() {
       }}
     >
       <color attach="background" args={[colors.haze]} />
-      <fog attach="fog" args={[colors.haze, 95, 245]} />
+      <fog attach="fog" args={[colors.haze, scenery.fog[0], scenery.fog[1]]} />
       <hemisphereLight args={[colors.air, colors.ground, 0.75]} />
-      <Sky colors={colors} />
+      <Sky colors={colors} horizon={horizon} />
       <Reflections sky={colors.glow} />
       <Suspense fallback={null}>
         <World onCompiled={onCompiled} />

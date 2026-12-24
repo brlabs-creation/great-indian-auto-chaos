@@ -1,5 +1,5 @@
-import { PhaseMachine, ROLES, RULES, objectiveProgress, openFork, type Branch, type Course, type Role, type SimEvent, type SimState } from "@auto-chaos/game-core";
-import { audio } from "./audio/engine";
+import { PhaseMachine, isPlace, placeById, ROLES, RULES, objectiveProgress, openFork, type Branch, type Course, type Role, type SimEvent, type SimState } from "@auto-chaos/game-core";
+import { audio, type Ambience } from "./audio/engine";
 import { NET, type CrewState } from "@auto-chaos/shared";
 import { ControlPad, actionForKey } from "./controls";
 import { concerns, describe } from "./notices";
@@ -7,19 +7,25 @@ import { online } from "./online/client";
 import { me, serverNow, useOnline } from "./online/store";
 import { LocalSession } from "./session/localSession";
 import type { GameSession } from "./session/session";
+import { brandLogoUrl } from "@/brand/brand";
+import { track } from "@/lib/track";
+import { stamp } from "./india/passport";
 import { useGame, type Fault, type Hud, type LaneMap, type Quality, type SeatMode, type Steering, type Tier } from "./store";
 
 const COUNTDOWN_S = 3;
 const HUD_INTERVAL_S = 0.1;
-const RESULTS_DELAY_S = 2.4;
-const TOAST_MS = 1700;
-const BEST_KEY = `auto-chaos:best:${RULES.version}`;
+/** How long each last picture plays before the results. A tap skips it. */
+const ENDING_S = { destination: 3.2, jelly_ejected: 3.7, time_up: 2.2 } as const;
+const ENDING_CALM_S = 2;
+const HEARTBEAT_S = 1;
+/** Below this much jelly it is in danger: it leans, looks scared and everyone hears its heart. */
+export const DANGER = 35;
 const SETTINGS_KEY = "auto-chaos:settings";
 
 const rolesFor = (mode: SeatMode): readonly Role[] => (mode === "all" ? ROLES : mode === "watch" ? [] : [mode]);
 
 /** What has to happen before the 3D scene can be shown. */
-const STEPS = ["code", "auto", "jellies", "hazards", "roadside", "graphics", "first frame"] as const;
+const STEPS = ["code", "auto", "jellies", "hazards", "roadside", "place", "graphics", "first frame"] as const;
 export type LoadStep = (typeof STEPS)[number];
 const QUALITIES: readonly Quality[] = ["auto", "high", "medium", "low"];
 
@@ -60,6 +66,15 @@ const storage = {
 };
 
 /** Runs the round: phases, clock, sounds, HUD updates and settings. The scene calls tick() once per frame. */
+/** The sound of a place follows from how it looks. */
+function ambienceOf(place: string): Ambience {
+  const { weather, packs, water } = placeById(place).scenery;
+  if (weather === "rain") return "rain";
+  if (weather === "snow" || weather === "dust") return "wind";
+  if (water?.kind === "sea") return "sea";
+  return packs.includes("city") ? "city" : "fields";
+}
+
 class Director {
   session: GameSession | null = null;
   readonly pad = new ControlPad((role, input) => {
@@ -71,7 +86,7 @@ class Director {
   private countdownLeft = 0;
   private hudIn = 0;
   private endIn = 0;
-  private toastId = 0;
+  private heartIn = 0;
   /** Server time when an online match starts. 0 in practice. */
   private startAt = 0;
   private beatIn = 0;
@@ -92,7 +107,7 @@ class Director {
   }
 
   /** Called once by the page. `road` replays a shared road. */
-  boot(options: { road?: string | null; calm: boolean; tier: Tier; touch: boolean }) {
+  boot(options: { road?: string | null; place?: string | null; calm: boolean; tier: Tier; touch: boolean }) {
     if (this.phases.phase !== "boot") return;
     let saved: Partial<{ muted: boolean; volume: number; calm: boolean; quality: Quality; steering: Steering }> = {};
     try {
@@ -109,10 +124,10 @@ class Director {
       quality,
       steering: saved.steering === "slide" || saved.steering === "buttons" ? saved.steering : options.touch ? "slide" : "buttons",
       tier: quality === "auto" ? options.tier : quality,
-      best: Number(storage.get(BEST_KEY)) || 0,
     });
     audio.setVolume(muted ? 0 : volume);
     const seed = /^[A-Z0-9]{3,12}$/.test(options.road ?? "") ? options.road! : newSeed();
+    if (isPlace(options.place)) useGame.setState({ place: options.place });
     this.prepare(seed, "watch");
     this.phases.go("loading");
     // The menus work without the 3D scene, which loads behind them.
@@ -128,6 +143,12 @@ class Director {
     if (ready && waiting) this.beginCountdown();
   }
 
+  /** Something has to be fetched again, for example the models of another place. */
+  waitFor(step: LoadStep) {
+    this.steps.delete(step);
+    useGame.setState({ loaded: this.steps.size / STEPS.length, ready: false });
+  }
+
   fail(fault: Fault) {
     if (this.phases.phase === "playing" || this.phases.phase === "countdown") this.pause();
     // Taking the broken scene down also stops the graphics. That must not hide the real reason.
@@ -139,13 +160,14 @@ class Director {
   }
 
   private prepare(seed: string, mode: SeatMode) {
-    this.show(new LocalSession(seed, rolesFor(mode)), seed);
+    this.show(new LocalSession(seed, rolesFor(mode), useGame.getState().place), seed);
   }
 
   private show(session: GameSession, seed: string) {
     this.session = session;
     this.endIn = 0;
-    useGame.setState((s) => ({ seed, runId: s.runId + 1, hud: this.readHud(), result: null, toasts: [], newBest: false, menuOpen: false, announcement: "" }));
+    audio.setPlace(ambienceOf(session.course.placeId));
+    useGame.setState((s) => ({ seed, place: session.course.placeId, runId: s.runId + 1, hud: this.readHud(), result: null, ending: null, newBest: false, newStamp: false, menuOpen: false, announcement: "" }));
   }
 
   /** Moves this browser to whatever phase the server's room is in. */
@@ -176,6 +198,13 @@ class Director {
     this.startAt = 0;
     this.stopOnline();
     this.prepare(newSeed(), "watch");
+  }
+
+  /** Practice mode: another place, on the road with the same code. */
+  travel(place: string) {
+    if (this.isOnline || !isPlace(place) || place === useGame.getState().place) return;
+    useGame.setState({ place });
+    this.prepare(useGame.getState().seed, "watch");
   }
 
   start(mode: SeatMode, seed = useGame.getState().seed) {
@@ -287,9 +316,13 @@ class Director {
       }
     } else if (phase === "playing") {
       events = session.advance(dt);
-      for (const e of events) this.onEvent(e);
+      for (const e of events) {
+        this.onEvent(e);
+        if (e.type === "pit_stop" && brandLogoUrl("pit_stops")) track("pit_stop_seen", {});
+      }
       if (session.state.finished) {
         this.endIn -= dt;
+        if (!useGame.getState().ending) this.showEnding(session);
         if (this.endIn <= 0) this.finish(session);
       }
       const { mode } = useGame.getState();
@@ -297,6 +330,11 @@ class Director {
       if (this.isOnline && this.beatIn <= 0 && !this.away && mode !== "all" && mode !== "watch") {
         this.beatIn = NET.heartbeatMs / 1000;
         this.pad.heartbeat(mode);
+      }
+      this.heartIn -= dt;
+      if (this.heartIn <= 0 && !session.state.finished && session.state.stability < DANGER) {
+        this.heartIn = HEARTBEAT_S;
+        audio.heartbeat();
       }
       this.hudIn -= dt;
       if (this.hudIn <= 0) {
@@ -312,28 +350,37 @@ class Director {
     if (!concerns(e, useGame.getState().mode)) return;
     audio.play(e);
     if (e.type === "finish") {
-      this.endIn = RESULTS_DELAY_S;
+      this.endIn = useGame.getState().calm ? ENDING_CALM_S : ENDING_S[e.reason!];
       this.pad.releaseAll();
     }
     if ((e.type === "major_hit" || e.type === "minor_hit") && !useGame.getState().calm) navigator.vibrate?.(e.type === "major_hit" ? 120 : 45);
     if (e.type === "fork_open") useGame.setState({ announcement: "Road splits ahead. Navigator, choose left or right." });
     const info = describe(e);
     if (!info) return;
-    const id = this.toastId++;
-    useGame.setState((s) => ({
-      ...(info.silent ? {} : { toasts: [...s.toasts.slice(-2), { id, text: info.text, points: e.points, tone: info.tone }] }),
-      announcement: info.say ? info.text : s.announcement,
-    }));
-    setTimeout(() => useGame.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), TOAST_MS);
+    if (info.say) useGame.setState({ announcement: info.text });
+  }
+
+  private showEnding(session: GameSession) {
+    const { finished, s } = session.state;
+    const metresLeft = Math.max(1, Math.round(session.course.length - s));
+    useGame.setState({ ending: { reason: finished!, metresLeft }, metresLeft: finished === "destination" ? 0 : metresLeft, announcement: finished === "destination" ? "You reached the dhaba" : finished === "time_up" ? "Time is up" : `The jelly fell off, ${metresLeft} metres from the dhaba` });
+  }
+
+  /** A tap goes straight to the results. */
+  skipEnding() {
+    if (useGame.getState().ending) this.endIn = 0;
   }
 
   private finish(session: GameSession) {
     const result = session.result();
     if (!result || !this.phases.go("results")) return;
-    const { best, mode } = useGame.getState();
-    const newBest = !this.isOnline && mode !== "watch" && result.score > best;
-    if (newBest) storage.set(BEST_KEY, String(result.score));
-    useGame.setState({ result, newBest, best: newBest ? result.score : best, toasts: [], menuOpen: false });
+    const { mode } = useGame.getState();
+    const arrived = result.reason === "destination";
+    // Four people score more than one, so a crew's score is no personal best.
+    const news = mode === "watch" ? { newStamp: false, newBest: false } : stamp(result.mapId, { best: this.isOnline ? 0 : result.score, arrived, mission: result.objectiveDone });
+    // Online runs are counted by the server. This is only for practice.
+    if (arrived && !this.isOnline && mode !== "watch") track("place_completed", { map_id: result.mapId });
+    useGame.setState({ result, ...news, ending: null, menuOpen: false });
   }
 
   private readHud(): Hud | null {
@@ -349,7 +396,7 @@ class Director {
       progress: Math.min(1, st.s / course.length),
       lean: st.lean,
       speed: st.speed,
-      objective: { kind: course.objective.kind, target: course.objective.target, done: Math.min(objectiveProgress(course, st), course.objective.target), complete: st.objectiveDone },
+      objective: { kind: course.objective.kind, name: course.objective.name, target: course.objective.target, done: Math.min(objectiveProgress(course, st), course.objective.target), complete: st.objectiveDone },
       abilities: { shield: ability("shield"), turbo: ability("turbo"), magnet: ability("magnet") },
       selected: st.selectedAbility,
       pingCooldown: st.pingCooldown,

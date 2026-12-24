@@ -9,6 +9,9 @@ export const MODEL_FILES = {
   hazards: "/assets/models/hazards.glb",
   roadside: "/assets/models/roadside.glb",
 } as const;
+/** Only the files a place asks for are downloaded, and they stay for the next run. `treats` holds the local snacks. */
+const PACK_FILES = { desert: "/assets/models/desert.glb", hills: "/assets/models/hills.glb", south: "/assets/models/south.glb", city: "/assets/models/city.glb", treats: "/assets/models/treats.glb" } as const;
+export type Pack = keyof typeof PACK_FILES;
 
 export type Surface = "matte" | "gloss" | "glass";
 export type ModelPart = { surface: Surface; geometry: BufferGeometry };
@@ -57,7 +60,13 @@ export class ModelLibrary {
   private readonly models = new Map<string, ModelPart[]>();
   private readonly pairs = new Map<number, BufferGeometry>();
 
+  private readonly sizes = new Map<string, { x: number; y: number; z: number }>();
+
   constructor(scenes: Object3D[]) {
+    this.add(scenes);
+  }
+
+  add(scenes: Object3D[]) {
     for (const scene of scenes) {
       scene.traverse((node) => {
         if (!(node instanceof Mesh)) return;
@@ -76,6 +85,23 @@ export class ModelLibrary {
     const parts = this.models.get(name);
     if (!parts) throw new Error(`Missing model "${name}". Known models: ${[...this.models.keys()].join(", ")}`);
     return parts;
+  }
+
+  /** Half the width and depth around the middle, and the height. */
+  size(name: string): { x: number; y: number; z: number } {
+    let size = this.sizes.get(name);
+    if (!size) {
+      size = { x: 0, y: 0, z: 0 };
+      for (const { geometry } of this.parts(name)) {
+        geometry.computeBoundingBox();
+        const { min, max } = geometry.boundingBox!;
+        size.x = Math.max(size.x, -min.x, max.x);
+        size.y = Math.max(size.y, max.y);
+        size.z = Math.max(size.z, -min.z, max.z);
+      }
+      this.sizes.set(name, size);
+    }
+    return size;
   }
 
   geometry(name: string): BufferGeometry {
@@ -112,7 +138,31 @@ export class ModelLibrary {
 
 let library: Promise<ModelLibrary> | null = null;
 
-/** Loads every model once per page. `onLoaded` is told after each file. */
+const packs = new Map<Pack, Promise<void>>();
+const loadedPacks = new Set<Pack>();
+
+export const hasPacks = (names: readonly Pack[]) => names.every((n) => loadedPacks.has(n));
+
+/** Fetches the extra models of a place once. A failed download is tried again the next time somebody asks. */
+export function loadPacks(names: readonly Pack[]): Promise<unknown> {
+  return Promise.all(
+    names.map((name) => {
+      let pack = packs.get(name);
+      if (!pack) {
+        const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+        pack = Promise.all([loader.loadAsync(PACK_FILES[name]), loadModels(() => {})]).then(([file, models]) => {
+          models.add([file.scene]);
+          loadedPacks.add(name);
+        });
+        packs.set(name, pack);
+        pack.catch(() => packs.delete(name));
+      }
+      return pack;
+    }),
+  );
+}
+
+/** Loads the models every road needs once per page. `onLoaded` is told after each file. */
 export function loadModels(onLoaded: (name: keyof typeof MODEL_FILES) => void): Promise<ModelLibrary> {
   return (library ??= (async () => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);

@@ -2,6 +2,7 @@ import { Client, CloseCode, type Room } from "@colyseus/sdk";
 import type { Role, RoleInputs } from "@auto-chaos/game-core";
 import { CLOSE, CrewState, NET, ROOM_NAME, type ActionError, type InputRejectedMessage, type JoinError, type Look, type MatchEventMessage, type MatchRecord, type RoomInfo } from "@auto-chaos/shared";
 import { deviceClass } from "@/lib/track";
+import { useGame } from "../store";
 import { NetSession } from "../session/netSession";
 import { offline, useOnline, type CrewMember, type Room as RoomView } from "./store";
 
@@ -59,6 +60,7 @@ class OnlineRoom {
   private room: Room<unknown, CrewState> | null = null;
   private session: NetSession | null = null;
   private round = -1;
+  private place = "";
   private seq = 0;
   private shown = "";
   private clockTimer: ReturnType<typeof setInterval> | undefined;
@@ -72,8 +74,8 @@ class OnlineRoom {
     return saved.get()?.code === code;
   }
 
-  create(guest: Guest, options: { road?: string; challenge?: string; campaign?: string } = {}) {
-    return this.open((c) => c.create<CrewState>(ROOM_NAME, { ...guest, device: deviceClass(), ...options }, CrewState as never));
+  create(guest: Guest, options: { road?: string; place?: string; challenge?: string; campaign?: string } = {}) {
+    return this.open((c) => c.create<CrewState>(ROOM_NAME, { ...guest, device: deviceClass(), ...(options.challenge ? {} : { place: useGame.getState().place }), ...options }, CrewState as never));
   }
 
   async join(code: string, guest: Guest) {
@@ -225,9 +227,9 @@ class OnlineRoom {
     if (!mine) return;
 
     const crew: (CrewMember & { order: number })[] = [];
-    state.players.forEach((p, id) => crew.push({ id, name: p.name, look: p.look, role: p.role, ready: p.ready, status: p.status, autopilot: p.autopilot, graceEndsAt: p.graceEndsAt, order: p.order }));
+    state.players.forEach((p, id) => crew.push({ id, name: p.name, look: p.look, role: p.role, vote: p.vote, ready: p.ready, status: p.status, autopilot: p.autopilot, graceEndsAt: p.graceEndsAt, order: p.order }));
     crew.sort((a, b) => a.order - b.order);
-    const view: RoomView = { code: room.roomId, phase: state.phase, meId: room.sessionId, hostId: state.hostId, crewName: state.crewName, autofill: state.autofill, challenge: parse(state.challenge), saved: parse(state.saved), madeChallenge: state.madeChallenge, crew };
+    const view: RoomView = { code: room.roomId, phase: state.phase, meId: room.sessionId, hostId: state.hostId, crewName: state.crewName, autofill: state.autofill, place: state.mapId, challenge: parse(state.challenge), saved: parse(state.saved), madeChallenge: state.madeChallenge, crew };
     // The state changes 20 times a second in a match. React only hears about the lobby part when it differs.
     const key = JSON.stringify(view);
     if (key !== this.shown) {
@@ -235,10 +237,11 @@ class OnlineRoom {
       useOnline.setState({ room: view });
     }
 
-    if (state.round !== this.round) {
+    if (state.round !== this.round || state.mapId !== this.place) {
       this.round = state.round;
+      this.place = state.mapId;
       this.seq = mine.ack + 1;
-      this.session = new NetSession(state.seed, (role, input) => this.transmit(role, input));
+      this.session = new NetSession(state.seed, state.mapId, (role, input) => this.transmit(role, input));
       this.session.roundTripMs = useOnline.getState().ping || 80;
       this.events?.onRoad(this.session);
     }
@@ -257,7 +260,7 @@ class OnlineRoom {
   }
 
   /** Asks the server for a lobby change. The screen only changes once the server agrees. */
-  async ask(action: "claim_role" | "release_role" | "assign_role" | "ready" | "rename" | "look" | "crew_name" | "make_challenge" | "autofill" | "start" | "again", payload: object = {}): Promise<boolean> {
+  async ask(action: "claim_role" | "release_role" | "assign_role" | "ready" | "rename" | "look" | "crew_name" | "make_challenge" | "autofill" | "destination" | "start" | "again", payload: object = {}): Promise<boolean> {
     if (!this.room) return false;
     try {
       await this.room.request(action as never, payload as never);

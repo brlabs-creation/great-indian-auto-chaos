@@ -1,4 +1,4 @@
-import { RULES, branchOffset, hazardPosition, type Course, type Drop, type Hazard, type SimState } from "@auto-chaos/game-core";
+import { RULES, branchOffset, crossOffset, hazardPosition, placeById, type Course, type Drop, type Hazard, type SimState } from "@auto-chaos/game-core";
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, MeshBasicMaterial, InstancedMesh, MeshStandardMaterial, ConeGeometry, TorusGeometry } from "three";
 import { Pool, type ModelLibrary } from "./assets";
 import type { RoadFrame } from "./frame";
@@ -38,11 +38,11 @@ export class HazardSystem {
       water: pool("water", CAPACITY, this.water, false),
       barrier: pool("barrier", 24),
       cone: pool("cone", 48),
-      truck: pool("truck", 6),
-      car: pool("car", 6),
-      tractor: pool("tractor", 6),
+      special: pool(placeById(course.placeId).treat.model, 10),
       drop: pool("pickup", 110, this.dropSkin),
     };
+    const flat = new Set(["ice", "sand_drift", "mud", "salt"]);
+    for (const skin of new Set(course.hazards.map((h) => h.skin))) if (skin && !this.pools[skin]) this.pools[skin] = pool(skin, CAPACITY, undefined, !flat.has(skin));
     Object.values(this.pools).forEach((p) => this.group.add(p.group));
 
     // A painted arrowhead on the road, repeated in front of solid hazards.
@@ -71,7 +71,8 @@ export class HazardSystem {
     return branchOffset(this.course, h.branch, s) + h.x;
   }
 
-  update(time: number, viewS: number, st: Readonly<SimState>) {
+  /** `clear` leaves out what stands behind the auto, where the camera of the results is. */
+  update(time: number, viewS: number, st: Readonly<SimState>, clear = false) {
     const { course, frame, m, pools } = this;
     for (const p of Object.values(pools)) p.begin();
     let chevrons = 0;
@@ -82,29 +83,36 @@ export class HazardSystem {
       const h = course.hazards[i]!;
       if (h.s > viewS + AHEAD) break;
       const at = hazardPosition(h, viewS);
-      if (at < viewS - BEHIND || at > viewS + AHEAD) continue;
+      if (at < viewS - BEHIND || at > viewS + AHEAD || (clear && at < viewS - 1.5)) continue;
       const status = st.hazards[h.id];
       const offset = this.offsetOf(h, at);
       // A barrier that was hit has burst into debris, so it is no longer drawn.
-      const smashed = h.kind === "barrier" && (status === 1 || status === 3);
+      const hit = status === 1 || status === 3;
+      const smashed = h.kind === "barrier" && hit && !h.cross;
       if (!smashed) {
         switch (h.kind) {
           case "barrier":
-            pools.barrier!.put(frame.matrix(at, offset, 0, 0, 1, m));
+            if (h.cross) {
+              // It walks in from the side, and hops back out of the way when it was bumped.
+              const away = crossOffset(h, viewS) + (hit ? Math.sign(h.cross) * 3 : 0);
+              const walking = Math.abs(away) > 0.05 && !hit;
+              pools[h.skin!]!.put(frame.matrix(at, offset + away, walking ? Math.abs(Math.sin(time * 7)) * 0.08 : 0, h.cross > 0 ? Math.PI : 0, 1, m));
+              if (hit) break;
+            } else pools[h.skin ?? "barrier"]!.put(frame.matrix(at, offset, 0, 0, 1, m));
             pools.cone!.put(frame.matrix(at - 2.4, offset - 0.85, 0, 0, 1, m));
             pools.cone!.put(frame.matrix(at - 2.4, offset + 0.85, 0, 0, 1, m));
             break;
           case "traffic": {
             const shaken = status === 1 ? Math.sin(time * 40) * 0.05 : 0;
             const bob = Math.abs(Math.sin(time * 9 + h.id)) * 0.035;
-            pools[h.vehicle!]!.put(frame.matrix(at, offset, bob, (h.closing > 1 ? Math.PI : 0) + shaken, 1, m));
+            pools[h.skin!]!.put(frame.matrix(at, offset, bob, (h.closing > 1 ? Math.PI : 0) + shaken, 1, m));
             break;
           }
           default:
-            pools[h.kind]!.put(frame.matrix(at, offset, 0, h.kind === "breaker" ? 0 : h.id * 1.3, 1, m));
+            pools[h.skin ?? h.kind]!.put(frame.matrix(at, offset, 0, h.kind === "breaker" ? 0 : h.id * 1.3, 1, m));
         }
       }
-      if (h.kind === "barrier" && !smashed) {
+      if (h.kind === "barrier" && !hit) {
         for (const back of [9, 12.5, 16]) {
           if (chevrons < 96) this.chevrons.setMatrixAt(chevrons++, frame.matrix(at - back, this.offsetOf(h, at - back), 0.03, 0, 1, m));
         }
@@ -123,6 +131,10 @@ export class HazardSystem {
       if (d.s > viewS + AHEAD) break;
       if (st.drops[d.id]) continue;
       const up = (d.high ? 3.5 : 0.95) + Math.sin(time * 3.4 + d.id * 0.7) * 0.12;
+      if (d.special) {
+        pools.special!.put(frame.matrix(d.s, this.offsetOf(d, d.s), up + 0.25, time * 1.6 + d.id, 2.4, m), undefined, d.s < viewS + 40);
+        continue;
+      }
       pools.drop!.put(frame.matrix(d.s, this.offsetOf(d, d.s), up, time * 2.2 + d.id, d.high ? 1.5 : 1.25, m), dropColor(d), d.s < viewS + 40);
     }
 

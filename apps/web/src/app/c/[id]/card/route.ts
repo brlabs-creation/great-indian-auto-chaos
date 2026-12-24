@@ -8,6 +8,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const card = await quietly(() => loadCard(id), null);
   if (!card) return new Response(null, { status: 404 });
   const headers: Record<string, string> = { "cache-control": "public, max-age=300" };
-  if (new URL(request.url).searchParams.has("save")) headers["content-disposition"] = 'attachment; filename="auto-chaos-challenge.png"';
-  return drawCard(card, `${await siteUrl()}/c/${id}`, headers);
+  const ask = new URL(request.url).searchParams;
+  // `?shape=story` is the tall version for Instagram and WhatsApp stories.
+  const shape = ask.get("shape") === "story" ? "story" : "wide";
+  if (ask.has("save")) headers["content-disposition"] = `attachment; filename="auto-chaos-${shape === "story" ? "story" : "challenge"}.png"`;
+  return drawCard(card, `${await siteUrl()}/c/${id}`, headers, shape);
 }

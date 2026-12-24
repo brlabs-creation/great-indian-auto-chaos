@@ -1,11 +1,11 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { crewAwards, type Role, type RunResult } from "@auto-chaos/game-core";
+import { placeName, type RunResult } from "@auto-chaos/game-core";
 import type { Challenge } from "@auto-chaos/shared";
 import { ImageResponse } from "next/og";
 import { renderSVG } from "uqr";
-import { JELLY_SHAPES } from "@/game/ui/jellyShapes";
+import { BRAND } from "@/brand/brand";
 import { points, seconds } from "@/lib/format";
 import { getChallenge } from "./challenges";
 import { db } from "./db";
@@ -45,49 +45,102 @@ export function funnyLine({ result, beaten }: Pick<Card, "result" | "beaten">): 
 export const printable = (name: string) => (/^[\p{Script=Latin}\p{Mark}\d\s'’.,!&()\-+#*]+$/u.test(name) ? name : "A rival crew");
 
 const font = (weight: 600 | 800) => readFile(join(process.cwd(), `src/server/fonts/baloo-2-latin-${weight}-normal.woff`));
-
 const svg = (code: string) => `data:image/svg+xml;base64,${Buffer.from(code).toString("base64")}`;
-export const face = (role: Role) =>
-  svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="${JELLY_SHAPES[role].d}" fill="${JELLY_SHAPES[role].color}"/><circle cx="24" cy="34" r="6" fill="#fff"/><circle cx="40" cy="34" r="6" fill="#fff"/><circle cx="25" cy="35" r="3" fill="#241547"/><circle cx="39" cy="35" r="3" fill="#241547"/><path d="M27 45q5 5 10 0" stroke="#241547" stroke-width="2.6" fill="none"/></svg>`);
+const jpg = async (name: string) => `data:image/jpeg;base64,${(await readFile(join(process.cwd(), `src/server/art/${name}.jpg`))).toString("base64")}`;
+const wordmark = async () => `data:image/png;base64,${(await readFile(join(process.cwd(), "src/server/art/wordmark.png"))).toString("base64")}`;
+/** The picture library cannot read WebP, so the card uses the PNG copy of the same crop. */
+const brandMark = async () => (BRAND.places.share_card && !BRAND.testBlock && BRAND.logos.full ? `data:image/png;base64,${(await readFile(join(process.cwd(), "public/brand/noklu-logo.png"))).toString("base64")}` : null);
 
-export async function drawCard(card: Card, url: string, headers: Record<string, string>): Promise<Response> {
-  const { challenge, result, beaten } = card;
+export type Shape = "wide" | "story";
+export type Ending = "won" | "arrived" | "fell";
+
+/** What the card says first, and which picture from the game goes with it. */
+export function verdict({ result, beaten }: Pick<Card, "result" | "beaten">): { ending: Ending; words: string } {
+  if (beaten) return { ending: "won", words: `Beat ${printable(beaten.crewName)}` };
+  if (result.reason === "destination") return { ending: "arrived", words: "We made it!" };
+  if (result.reason === "jelly_ejected") return { ending: "fell", words: "Jelly overboard!" };
+  return { ending: "fell", words: "So close!" };
+}
+
+const INK = "#241547";
+const fit = (text: string, big: number, room: number) => Math.min(big, Math.round((room / Math.max(text.length, 1)) * 1.85));
+
+export async function drawCard(card: Card, url: string, headers: Record<string, string>, shape: Shape = "wide"): Promise<Response> {
+  const { challenge, beaten } = card;
+  const story = shape === "story";
+  const [width, height] = story ? [1080, 1920] : [1200, 630];
+  const { ending, words } = verdict(card);
   const name = printable(challenge.crewName);
-  const top = beaten ? `Beat ${printable(beaten.crewName)} by ${points(beaten.by)}` : result.reason === "destination" ? "Reached the dhaba with" : "Scored";
-  return new ImageResponse(
-    (
-      <div style={{ width: "100%", height: "100%", display: "flex", background: "#ffb21a", color: "#241547", fontFamily: "Baloo", padding: 34 }}>
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#fff4df", borderRadius: 34, padding: "30px 40px 26px" }}>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ fontSize: name.length > 14 ? 58 : 74, fontWeight: 800, lineHeight: 1, color: "#c2145c" }}>{name}</div>
-            <div style={{ fontSize: 30, fontWeight: 600, marginTop: 6 }}>{top}</div>
-          </div>
-          <div style={{ display: "flex", alignItems: "flex-end" }}>
-            <div style={{ fontSize: 150, fontWeight: 800, lineHeight: 0.85 }}>{points(challenge.score)}</div>
-            <div style={{ display: "flex", flexDirection: "column", marginLeft: 22, marginBottom: 4, fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>
-              <span>points</span>
-              <span>{`in ${seconds(challenge.durationMs)}`}</span>
-            </div>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap" }}>
-            {crewAwards(result).map((a) => (
-              <div key={a.role} style={{ display: "flex", alignItems: "center", width: "50%", fontSize: 25, fontWeight: 600, marginTop: 6 }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img alt="" src={face(a.role)} width={44} height={44} style={{ marginRight: 12 }} />
-                {a.title}
-              </div>
-            ))}
-          </div>
-          <div style={{ fontSize: 26, fontWeight: 600, color: "#4b3b73" }}>{funnyLine(card)}</div>
-        </div>
-        <div style={{ width: 300, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", paddingLeft: 30 }}>
-          <div style={{ fontSize: 40, fontWeight: 800, lineHeight: 1, textAlign: "center" }}>Can your crew beat it?</div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img alt="" src={svg(renderSVG(url, { border: 2, ecc: "M" }))} width={256} height={256} style={{ borderRadius: 18 }} />
-          <div style={{ fontSize: 25, fontWeight: 800, lineHeight: 1.05, textAlign: "center" }}>The Great Indian Auto Chaos</div>
+  const [art, title, mark] = await Promise.all([jpg(`${story ? "story" : "card"}-${ending}`), wordmark(), brandMark()]);
+  const column = story ? 960 : 610;
+  const under = beaten ? `${points(beaten.by)} more` : `in ${seconds(challenge.durationMs)}`;
+  const box = { display: "flex", flexDirection: "column", border: `7px solid ${INK}`, borderRadius: 30, boxShadow: "0 10px 0 #120829" } as const;
+  const board = (
+    <div style={{ ...box, width: column, background: "#c2145c", color: "#fff", padding: story ? "20px 40px 26px" : "12px 28px 16px", alignItems: story ? "center" : "flex-start" }}>
+      <div style={{ fontSize: fit(name, story ? 54 : 38, column - 80), fontWeight: 600, lineHeight: 1.1 }}>{name}</div>
+      <div style={{ fontSize: fit(words, story ? 124 : 84, column - 80), fontWeight: 800, lineHeight: 1, whiteSpace: "nowrap" }}>{words}</div>
+    </div>
+  );
+  const score = (
+    <div style={{ ...box, width: column, background: "#ffb21a", color: INK, padding: story ? "14px 40px 22px" : "8px 28px 14px", alignItems: story ? "center" : "flex-start" }}>
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <div style={{ fontSize: story ? 220 : 146, fontWeight: 800, lineHeight: 0.92 }}>{points(challenge.score)}</div>
+        <div style={{ display: "flex", flexDirection: "column", marginLeft: story ? 30 : 18, fontSize: story ? 44 : 29, fontWeight: 600, lineHeight: 1.05, whiteSpace: "nowrap" }}>
+          <span>points</span>
+          <span>{under}</span>
         </div>
       </div>
+      <div style={{ fontSize: story ? 42 : 29, fontWeight: 800, lineHeight: 1.1 }}>{printable(placeName(challenge.mapId))}</div>
+    </div>
+  );
+  const code = story ? 220 : 142;
+  const scan = (
+    <div style={{ ...box, flexDirection: "row", alignItems: "center", width: column, background: "#fff4df", color: INK, padding: story ? 20 : 10 }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img alt="" src={svg(renderSVG(url, { border: 2, ecc: "M" }))} width={code} height={code} style={{ borderRadius: 12 }} />
+      <div style={{ display: "flex", flexDirection: "column", flex: 1, marginLeft: story ? 30 : 20 }}>
+        <div style={{ fontSize: story ? 58 : 39, fontWeight: 800, lineHeight: 1 }}>Can your crew beat it?</div>
+        <div style={{ fontSize: story ? 34 : 24, fontWeight: 600, lineHeight: 1.15, marginTop: 8, color: "#4b3b73" }}>{funnyLine(card)}</div>
+      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {mark && story && <img alt="" src={mark} width={170} height={170} style={{ marginLeft: 26, marginRight: 12 }} />}
+    </div>
+  );
+  return new ImageResponse(
+    (
+      <div style={{ width, height, display: "flex", fontFamily: "Baloo", position: "relative" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img alt="" src={art} width={width} height={height} style={{ position: "absolute", top: 0, left: 0 }} />
+        {story ? (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", width, height, padding: "80px 60px 90px" }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img alt="" src={title} width={440} height={294} style={{ marginBottom: 34 }} />
+              {board}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              {score}
+              <div style={{ height: 34 }} />
+              {scan}
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", justifyContent: "space-between", width, height, padding: "24px 26px 32px 28px" }}>
+            <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+              {board}
+              {score}
+              {scan}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", justifyContent: "space-between" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img alt="" src={title} width={330} height={221} />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {mark && <img alt="" src={mark} width={112} height={112} />}
+            </div>
+          </div>
+        )}
+      </div>
     ),
-    { width: 1200, height: 630, headers, fonts: [{ name: "Baloo", data: await font(600), weight: 600 }, { name: "Baloo", data: await font(800), weight: 800 }] },
+    { width, height, headers, fonts: [{ name: "Baloo", data: await font(600), weight: 600 }, { name: "Baloo", data: await font(800), weight: 800 }] },
   );
 }

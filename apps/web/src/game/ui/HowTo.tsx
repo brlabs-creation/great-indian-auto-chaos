@@ -8,6 +8,7 @@ import { actionForKey, type Action } from "../controls";
 import { identity } from "../identity";
 import { useGame } from "../store";
 import { JellyIcon } from "./JellyIcon";
+import { VERB } from "./Jobs";
 import { ROLE_COPY } from "./copy";
 
 type Move = { action: Action; label: string; key: string; tilt?: number };
@@ -123,7 +124,9 @@ export function HowTo({ first = "driver", onClose }: { first?: Role; onClose: ()
           <JellyIcon role={role} look={look} className="size-20 short:size-14" />
         </span>
         <p className="text-lg leading-snug short:text-base">
-          <strong className="block font-display">{ROLE_COPY[role].job}</strong>
+          <strong className="block font-display text-xl leading-tight">
+            {VERB[role]}. <span className="font-bold">{ROLE_COPY[role].job}</span>
+          </strong>
           {tip}
         </p>
       </div>

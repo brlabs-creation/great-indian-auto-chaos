@@ -28,6 +28,7 @@ export const ACTION_ERROR: Record<ActionError, string> = {
   no_score: "You need some points before you can challenge anyone.",
   switched_off: "New challenges are switched off right now.",
   unavailable: "The challenge could not be made. Try again in a moment.",
+  place_fixed: "A challenge is always on the road it was set on.",
   bad_payload: "That did not work. Try something else.",
 };
 

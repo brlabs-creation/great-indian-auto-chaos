@@ -5,6 +5,15 @@ type Tone = { type?: OscillatorType; from: number; to?: number; at?: number; len
 const BPM = 112;
 const SIXTEENTH = 60 / BPM / 4;
 /** One bar of an original dhol-style groove. 1 = low hit, 2 = high hit. */
+export type Ambience = "fields" | "rain" | "wind" | "sea" | "city";
+const AMBIENCE: Record<Ambience, { frequency: number; gain: number; sway: number }> = {
+  fields: { frequency: 900, gain: 0.004, sway: 0.4 },
+  rain: { frequency: 4200, gain: 0.05, sway: 0.08 },
+  wind: { frequency: 420, gain: 0.06, sway: 0.6 },
+  sea: { frequency: 620, gain: 0.045, sway: 0.75 },
+  city: { frequency: 210, gain: 0.04, sway: 0.2 },
+};
+
 const DRUM = [1, 0, 2, 2, 0, 2, 1, 0, 1, 0, 2, 0, 2, 2, 1, 2];
 const BASS = [98, 0, 0, 98, 0, 0, 116.5, 0, 98, 0, 0, 130.8, 0, 0, 116.5, 0];
 const TUNE = [392, 0, 466, 523, 0, 466, 392, 0, 349, 0, 392, 0, 311, 0, 349, 0, 392, 0, 466, 523, 0, 587, 523, 0, 466, 0, 392, 0, 349, 311, 392, 0];
@@ -19,6 +28,8 @@ export class AudioEngine {
   private volume = 0.8;
   private nextNote = 0;
   private step = 0;
+  private ambience: Ambience = "fields";
+  private air: { filter: BiquadFilterNode; amp: GainNode } | null = null;
   private combo = 0;
   private comboAt = 0;
 
@@ -100,9 +111,21 @@ export class AudioEngine {
     else this.horn();
   }
 
+  /** A dull, wet sound for a bounce that went wrong. */
+  private blop(at = 0) {
+    this.tone({ from: 230, to: 82, at, length: 0.18, gain: 0.26 });
+    this.tone({ from: 120, to: 170, at: at + 0.12, length: 0.09, gain: 0.12 });
+  }
+
   horn() {
     if (!this.ready) return;
     for (const at of [0, 0.17]) for (const f of [415, 523]) this.tone({ type: "sawtooth", from: f, to: f * 0.985, at, length: 0.13, gain: 0.09 });
+  }
+
+  /** Two soft thumps, for a jelly that is nearly lost. */
+  heartbeat() {
+    if (!this.ready) return;
+    for (const at of [0, 0.19]) this.tone({ from: at ? 64 : 78, to: 40, at, length: 0.16, gain: at ? 0.24 : 0.34 });
   }
 
   private power(id: AbilityId) {
@@ -134,7 +157,7 @@ export class AudioEngine {
         break;
       case "minor_hit":
         this.tone({ from: 130, to: 48, length: 0.22, gain: 0.45 });
-        this.tone({ from: 300, to: 160, at: 0.08, length: 0.2, gain: 0.12 });
+        this.blop(0.07);
         break;
       case "splash":
         this.hiss(0.5, 2400, 0.4, 0, 600);
@@ -143,10 +166,11 @@ export class AudioEngine {
         this.tone({ from: 180, to: 560, length: 0.2, gain: 0.22 });
         break;
       case "perfect_bounce":
-        for (const [i, f] of [659, 988].entries()) this.tone({ type: "triangle", from: f, at: i * 0.07, length: 0.2, gain: 0.16 });
+        // A step higher with each one in a row.
+        for (const [i, f] of [659, 988].entries()) this.tone({ type: "triangle", from: f * 2 ** ([0, 2, 4, 7, 9, 12][Math.min(5, (e.streak ?? 1) - 1)]! / 12), at: i * 0.07, length: 0.2, gain: 0.16 });
         break;
       case "bounce_early":
-        this.tone({ from: 260, to: 150, length: 0.16, gain: 0.14 });
+        this.blop();
         break;
       case "mark":
         this.tone({ type: "triangle", from: 740, to: 880, length: 0.09, gain: 0.1 });
@@ -162,7 +186,7 @@ export class AudioEngine {
         this.hiss(0.3, 3200, 0.25);
         break;
       case "avoid_major":
-        this.hiss(0.22, 700, 0.35, 0, 2600);
+        this.hiss(0.42, 420, 0.6, 0, 2800);
         break;
       case "ping":
         for (const at of [0, 0.12]) this.tone({ type: "square", from: 990, at, length: 0.08, gain: 0.07 });
@@ -183,6 +207,13 @@ export class AudioEngine {
       case "ability_off":
         this.tone({ from: 520, to: 240, length: 0.2, gain: 0.09 });
         break;
+      case "pit_stop":
+        for (const [i, f] of [784, 1175].entries()) this.tone({ type: "square", from: f, at: i * 0.1, length: 0.16, gain: 0.06 });
+        break;
+      case "landmark":
+        for (const [i, f] of [659, 880].entries()) this.tone({ from: f, at: i * 0.12, length: 0.4, gain: 0.12 });
+        break;
+      case "zone_clear":
       case "risky_complete":
       case "safe_complete":
       case "objective":
@@ -233,6 +264,7 @@ export class AudioEngine {
     e.gain.gain.setTargetAtTime(playing ? 0.085 : 0, t, 0.12);
 
     this.music.gain.setTargetAtTime(playing ? 0.5 : 0, t, 0.25);
+    this.surround(playing, t);
     if (!playing) {
       this.nextNote = 0;
       return;
@@ -242,6 +274,34 @@ export class AudioEngine {
       this.note(this.step++, this.nextNote - t);
       this.nextNote += SIXTEENTH;
     }
+  }
+
+  /** What the place itself sounds like: rain, wind or the sea under everything else. */
+  setPlace(sound: Ambience) {
+    this.ambience = sound;
+  }
+
+  private surround(on: boolean, t: number) {
+    const { frequency, gain, sway } = AMBIENCE[this.ambience];
+    if (!this.air) {
+      const ctx = this.ctx!;
+      const src = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const amp = ctx.createGain();
+      src.buffer = this.noise;
+      src.loop = true;
+      filter.type = "bandpass";
+      filter.Q.value = 0.6;
+      amp.gain.value = 0;
+      src.connect(filter).connect(amp).connect(this.master);
+      src.start();
+      this.air = { filter, amp };
+    }
+    // Waves and gusts come and go.
+    const swell = 1 + Math.sin((t * Math.PI * 2) / 5.5) * sway;
+    this.air.filter.frequency.setTargetAtTime(frequency * (1 + (swell - 1) * 0.35), t, 0.2);
+    this.air.amp.gain.setTargetAtTime(on ? gain * swell : 0, t, 0.3);
+    if (on && this.ambience === "fields" && Math.random() < 0.004) for (const k of [0, 1, 2]) this.tone({ from: 2300 + Math.random() * 900, to: 2900, at: k * 0.11, length: 0.07, gain: 0.018 });
   }
 
   private note(step: number, at: number) {

@@ -223,6 +223,8 @@ function CrewPads() {
 }
 
 export function ControlPads({ mode }: { mode: SeatMode }) {
-  if (mode === "watch") return null;
+  const over = useGame((s) => s.ending !== null);
+  // Nothing is left to steer while the last picture plays.
+  if (mode === "watch" || over) return null;
   return <div className="safe pointer-events-none absolute inset-x-0 bottom-0">{mode === "all" ? <CrewPads /> : <SoloPads role={mode} />}</div>;
 }

@@ -65,9 +65,10 @@ export class NetSession implements GameSession {
 
   constructor(
     readonly seed: string,
+    readonly placeId: string,
     private readonly transmit: (role: Role, input: RoleInputs[Role]) => number | null,
   ) {
-    this.course = createCourse(seed);
+    this.course = createCourse(seed, placeId);
     this.authority = createSim(this.course);
     this.guess = copySim(this.authority);
     this.current = this.look(this.guess);

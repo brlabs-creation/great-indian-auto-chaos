@@ -12,8 +12,9 @@ import { DevPanel } from "./DevPanel";
 import { Hud } from "./Hud";
 import { Lobby } from "./Lobby";
 import { CrewMenu, type Entry } from "./CrewMenu";
+import { Loading } from "./Loading";
 import { Connecting, LostScreen, Reconnecting } from "./NetStatus";
-import { Countdown, FaultScreen, Loading, PauseMenu, Results, RotatePrompt } from "./Overlays";
+import { Countdown, FaultScreen, PauseMenu, Results, RotatePrompt } from "./Overlays";
 import { RoleSelect } from "./RoleSelect";
 import { stayAwake } from "./screen";
 
@@ -62,7 +63,7 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-export function GameApp({ road, dev, environment, ...entry }: Entry & { road: string | null; dev: boolean; environment: Environment }) {
+export function GameApp({ road, place, dev, environment, ...entry }: Entry & { road: string | null; place: string | null; dev: boolean; environment: Environment }) {
   const phase = useGame((s) => s.phase);
   const mode = useGame((s) => s.mode);
   const fault = useGame((s) => s.fault);
@@ -85,8 +86,8 @@ export function GameApp({ road, dev, environment, ...entry }: Entry & { road: st
     // Browsers without WebGL 2 at all. A blocked graphics chip is found when the scene starts.
     if (typeof WebGL2RenderingContext === "undefined") return director.fail("unsupported");
     useGame.setState({ environment, look: identity.look });
-    director.boot({ road, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, tier: firstTier(), touch: matchMedia("(pointer: coarse)").matches });
-  }, [road, environment]);
+    director.boot({ road, place, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, tier: firstTier(), touch: matchMedia("(pointer: coarse)").matches });
+  }, [road, place, environment]);
 
   // The menu comes first. A laptop then builds the scene as soon as it has time.
   // A phone waits for the first touch, so only people who play pay for it with data and battery.

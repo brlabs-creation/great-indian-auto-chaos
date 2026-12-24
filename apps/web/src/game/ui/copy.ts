@@ -11,4 +11,8 @@ export const OBJECTIVE_COPY: Record<ObjectiveKind, string> = {
   drops: "jelly drops",
   bounces: "perfect bounces",
   close_calls: "close calls",
+  specials: "local treats",
+  dodges: "safe passes",
+  stops: "stalls visited",
+  steady: "steady crossings",
 };

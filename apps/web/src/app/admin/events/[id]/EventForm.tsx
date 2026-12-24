@@ -1,5 +1,6 @@
 "use client";
 
+import { placeName } from "@auto-chaos/game-core";
 import { ENVIRONMENTS } from "@auto-chaos/shared";
 import { useActionState } from "react";
 import { submitEvent } from "../../actions";
@@ -44,7 +45,7 @@ export function EventForm({ event, maps, readOnly, canApprove }: { event: EventV
             Map
             <select name="mapId" defaultValue={value("mapId")} className="field">
               {maps.map((m) => (
-                <option key={m}>{m}</option>
+                <option key={m} value={m}>{placeName(m)}</option>
               ))}
             </select>
           </label>

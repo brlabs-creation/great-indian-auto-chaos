@@ -1,4 +1,4 @@
-import type { AbilityId, HazardKind, Lane, ObjectiveKind, Phase, Role, RunResult, Side } from "@auto-chaos/game-core";
+import type { AbilityId, EndReason, HazardKind, Lane, ObjectiveKind, Phase, Role, RunResult, Side } from "@auto-chaos/game-core";
 import type { Environment, Look } from "@auto-chaos/shared";
 import { create } from "zustand";
 
@@ -9,7 +9,6 @@ export type Tier = "high" | "medium" | "low";
 /** The player's choice. `auto` follows the device. */
 export type Quality = "auto" | Tier;
 export type Tone = "good" | "bad" | "info";
-export type Toast = { id: number; text: string; points: number; tone: Tone };
 
 export type Steering = "slide" | "buttons";
 
@@ -28,7 +27,7 @@ export type Hud = {
   progress: number;
   lean: number;
   speed: number;
-  objective: { kind: ObjectiveKind; done: number; target: number; complete: boolean };
+  objective: { kind: ObjectiveKind; name?: string; done: number; target: number; complete: boolean };
   abilities: Record<AbilityId, { charges: number; cooldown: number; active: number }>;
   selected: AbilityId;
   pingCooldown: number;
@@ -50,15 +49,21 @@ type GameStore = {
   look: Look;
   mode: SeatMode;
   seed: string;
+  /** Id of the place this road is in. */
+  place: string;
   /** Changes on every new run so the 3D world is rebuilt for the new road. */
   runId: number;
   countdown: number;
   hud: Hud | null;
-  toasts: Toast[];
   /** Spoken by screen readers. */
   announcement: string;
+  /** The run is over and its last picture is still playing. */
+  ending: { reason: EndReason; metresLeft: number } | null;
   result: RunResult | null;
-  best: number;
+  /** Metres that were missing to the dhaba at the end of the run. */
+  metresLeft: number;
+  /** The first arrival in this place. */
+  newStamp: boolean;
   newBest: boolean;
   /** Online matches cannot be paused, so the menu opens over a running game. */
   menuOpen: boolean;
@@ -84,13 +89,15 @@ export const useGame = create<GameStore>(() => ({
   look: "none",
   mode: "driver",
   seed: "",
+  place: "highway-fields",
   runId: 0,
   countdown: 3,
   hud: null,
-  toasts: [],
   announcement: "",
+  ending: null,
   result: null,
-  best: 0,
+  metresLeft: 0,
+  newStamp: false,
   newBest: false,
   menuOpen: false,
   fault: null,

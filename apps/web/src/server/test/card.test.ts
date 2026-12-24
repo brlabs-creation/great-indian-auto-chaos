@@ -1,18 +1,35 @@
-import { ROLES } from "@auto-chaos/game-core";
-import { readFile } from "node:fs/promises";
+import type { RunResult } from "@auto-chaos/game-core";
+import { access } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { JELLY_SHAPES } from "@/game/ui/jellyShapes";
-import { face } from "../card";
+import { drawCard, printable, verdict, type Card } from "../card";
 
-describe("the faces on the share card", () => {
-  it("draws each role with its own shape and colour, the same as in the game", async () => {
-    const css = await readFile("apps/web/src/app/globals.css", "utf8");
-    const pictures = ROLES.map((role) => Buffer.from(face(role).split(",")[1]!, "base64").toString());
-    for (const [i, role] of ROLES.entries()) {
-      expect(pictures[i]).toContain(JELLY_SHAPES[role].d);
-      expect(pictures[i]).toContain(JELLY_SHAPES[role].color);
-      expect(css).toContain(JELLY_SHAPES[role].color);
-    }
-    expect(new Set(pictures.map((p) => /<path d="([^"]+)"/.exec(p)![1])).size).toBe(4);
+const result = { reason: "destination", stability: 60, stats: { majorHits: 1, minorHits: 2 } } as unknown as RunResult;
+const card = { challenge: { crewName: "Chai Crew", score: 12345, durationMs: 70_000, mapId: "highway-fields" }, result, beaten: null } as unknown as Card;
+
+describe("the share card", () => {
+  it("says what really happened and has a picture for it", async () => {
+    const fell = verdict({ result: { ...result, reason: "jelly_ejected" }, beaten: null });
+    expect([verdict(card).ending, fell.ending, verdict({ result, beaten: { crewName: "Rivals", by: 9 } }).ending]).toEqual(["arrived", "fell", "won"]);
+    for (const shape of ["card", "story"]) for (const ending of ["arrived", "fell", "won"]) await access(`apps/web/src/server/art/${shape}-${ending}.jpg`);
   });
+
+  it("leaves off a name it cannot draw", () => {
+    expect(printable("Chai Crew")).toBe("Chai Crew");
+    expect(printable("चाय गैंग")).toBe("A rival crew");
+    expect(verdict({ result, beaten: { crewName: "चाय गैंग", by: 9 } }).words).toBe("Beat A rival crew");
+  });
+
+  it("comes in the size chat apps want and the size stories want", async () => {
+    const home = process.cwd();
+    process.chdir("apps/web");
+    try {
+      for (const [shape, size] of [["wide", [1200, 630]], ["story", [1080, 1920]]] as const) {
+        const png = Buffer.from(await (await drawCard(card, "https://example.com/c/abc", {}, shape)).arrayBuffer());
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual(size);
+        if (process.env.KEEP) await (await import("node:fs/promises")).writeFile(`${process.env.KEEP}/card-${shape}.png`, png);
+      }
+    } finally {
+      process.chdir(home);
+    }
+  }, 30_000);
 });

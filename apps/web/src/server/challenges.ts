@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { RULES } from "@auto-chaos/game-core";
+import { RULES, isPlace } from "@auto-chaos/game-core";
 import { CHALLENGE_ID, compare, validate, type Challenge, type Comparison, type MatchRecord, type Validation, type Verdict } from "@auto-chaos/shared";
 import { db, json, type Query } from "./db";
 import { env } from "./env";
@@ -47,7 +47,7 @@ export async function getChallenge(id: string): Promise<Challenge | null> {
 }
 
 /** Whether today's game can still give a comparable score. */
-export const sameRules = (c: Challenge) => c.rulesetVersion === RULES.version && c.mapId === RULES.mapId;
+export const sameRules = (c: Challenge) => c.rulesetVersion === RULES.version && isPlace(c.mapId);
 
 export type Attempt = { crewName: string; score: number; outcome: Comparison["outcome"]; scoreDelta: number };
 

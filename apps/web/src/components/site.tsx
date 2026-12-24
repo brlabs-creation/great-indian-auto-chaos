@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DISCLAIMER } from "@/brand/brand";
 import { JellyIcon } from "@/game/ui/JellyIcon";
 
 const LINK = "flex min-h-11 items-center px-2 font-semibold underline-offset-4 hover:underline";
@@ -26,6 +27,7 @@ export function Page({ children }: { children: React.ReactNode }) {
           </span>
         </nav>
       </header>
+      <div className="truck-edge" />
       <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 lg:py-12">
         {children}
       </main>
@@ -37,7 +39,7 @@ export function Page({ children }: { children: React.ReactNode }) {
 export function Footer() {
   return (
     <footer className="bg-ink px-5 py-5 text-center text-sm text-white/90">
-      <p>A concept game by BR Labs, with original art. Not an official product of any brand.</p>
+      <p>A concept game by BR Labs, with original art. {DISCLAIMER}</p>
       <p>
         <Link href="/privacy" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
           Privacy

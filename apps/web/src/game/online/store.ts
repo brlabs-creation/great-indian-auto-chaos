@@ -2,7 +2,7 @@ import type { ActionError, Challenge, JoinError, Look, PlayerStatus, ResultStatu
 import type { Role } from "@auto-chaos/game-core";
 import { create } from "zustand";
 
-export type CrewMember = { id: string; name: string; look: Look; role: Role | ""; ready: boolean; status: PlayerStatus; autopilot: boolean; graceEndsAt: number };
+export type CrewMember = { id: string; name: string; look: Look; role: Role | ""; /** The place this player wants. */ vote: string; ready: boolean; status: PlayerStatus; autopilot: boolean; graceEndsAt: number };
 
 export type Room = {
   code: string;
@@ -10,6 +10,8 @@ export type Room = {
   meId: string;
   hostId: string;
   crewName: string;
+  /** Id of the place with the most votes. The next run is there. */
+  place: string;
   /** Autopilot takes the empty seats. */
   autofill: boolean;
   /** The challenge this crew is playing. */

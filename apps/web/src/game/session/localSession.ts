@@ -45,8 +45,8 @@ export class LocalSession implements GameSession {
   private debt = 0;
   private seq = 0;
 
-  constructor(seed: string, myRoles: readonly Role[]) {
-    this.course = createCourse(seed);
+  constructor(seed: string, myRoles: readonly Role[], placeId?: string) {
+    this.course = createCourse(seed, placeId);
     this.state = createSim(this.course);
     this.current = snapshot(this.course, this.state);
     this.previous = this.current;
