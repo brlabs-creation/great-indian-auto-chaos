@@ -11,6 +11,8 @@ export type Quality = "auto" | Tier;
 export type Tone = "good" | "bad" | "info";
 export type Toast = { id: number; text: string; points: number; tone: Tone };
 
+export type Steering = "slide" | "buttons";
+
 export type LaneMap = {
   /** `ahead` is in metres. */
   hazards: { id: number; kind: HazardKind; x: number; ahead: number }[];
@@ -65,6 +67,7 @@ type GameStore = {
   volume: number;
   calm: boolean;
   quality: Quality;
+  steering: Steering;
   /** What is really in use after device detection and the frame-rate governor. */
   tier: Tier;
   /** How much of the 3D scene is loaded, from 0 to 1. Counts finished steps, not time. */
@@ -95,6 +98,7 @@ export const useGame = create<GameStore>(() => ({
   volume: 0.8,
   calm: false,
   quality: "auto",
+  steering: "buttons",
   tier: "high",
   loaded: 0,
   ready: false,

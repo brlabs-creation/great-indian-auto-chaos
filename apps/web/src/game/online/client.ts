@@ -227,7 +227,7 @@ class OnlineRoom {
     const crew: (CrewMember & { order: number })[] = [];
     state.players.forEach((p, id) => crew.push({ id, name: p.name, look: p.look, role: p.role, ready: p.ready, status: p.status, autopilot: p.autopilot, graceEndsAt: p.graceEndsAt, order: p.order }));
     crew.sort((a, b) => a.order - b.order);
-    const view: RoomView = { code: room.roomId, phase: state.phase, meId: room.sessionId, hostId: state.hostId, crewName: state.crewName, challenge: parse(state.challenge), saved: parse(state.saved), madeChallenge: state.madeChallenge, crew };
+    const view: RoomView = { code: room.roomId, phase: state.phase, meId: room.sessionId, hostId: state.hostId, crewName: state.crewName, autofill: state.autofill, challenge: parse(state.challenge), saved: parse(state.saved), madeChallenge: state.madeChallenge, crew };
     // The state changes 20 times a second in a match. React only hears about the lobby part when it differs.
     const key = JSON.stringify(view);
     if (key !== this.shown) {
@@ -257,7 +257,7 @@ class OnlineRoom {
   }
 
   /** Asks the server for a lobby change. The screen only changes once the server agrees. */
-  async ask(action: "claim_role" | "release_role" | "assign_role" | "ready" | "rename" | "look" | "crew_name" | "make_challenge" | "start" | "again", payload: object = {}): Promise<boolean> {
+  async ask(action: "claim_role" | "release_role" | "assign_role" | "ready" | "rename" | "look" | "crew_name" | "make_challenge" | "autofill" | "start" | "again", payload: object = {}): Promise<boolean> {
     if (!this.room) return false;
     try {
       await this.room.request(action as never, payload as never);

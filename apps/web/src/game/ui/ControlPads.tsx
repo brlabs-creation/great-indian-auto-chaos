@@ -2,7 +2,7 @@
 
 import { RULES, type AbilityId, type Role } from "@auto-chaos/game-core";
 import { ArrowBigLeft, ArrowBigRight, ArrowBigUpDash, Hand, Magnet, Shield, Siren, Undo2, Redo2, Zap, type LucideIcon } from "lucide-react";
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
 import type { Action } from "../controls";
 import { director } from "../director";
 import { useGame, type SeatMode } from "../store";
@@ -64,6 +64,60 @@ function Pad({ action, label, hint, icon: Icon, small, wait = 0, chosen, live, c
   );
 }
 
+/** Steering by degrees: the further the finger is from the middle, the harder the auto turns. */
+function SlidePad({ small }: { small: boolean }) {
+  const thumb = useRef<HTMLSpanElement>(null);
+  const finger = useRef<number | null>(null);
+  const show = (box: HTMLElement, value: number) => {
+    const reach = (box.clientWidth - thumb.current!.offsetWidth) / 2;
+    thumb.current!.style.transform = `translateX(${value * reach}px)`;
+    box.setAttribute("aria-valuenow", String(Math.round(value * 100)));
+  };
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId !== finger.current) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const reach = (box.width - thumb.current!.offsetWidth) / 2;
+    const value = Math.min(1, Math.max(-1, (e.clientX - box.left - box.width / 2) / reach));
+    show(e.currentTarget, value);
+    director.pad.slide(value);
+  };
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId !== finger.current) return;
+    finger.current = null;
+    show(e.currentTarget, 0);
+    director.pad.slide(0);
+  };
+  // Leaving the screen in the middle of a turn must not leave the wheel turned.
+  useEffect(() => () => director.pad.slide(0), []);
+  return (
+    <div
+      role="slider"
+      aria-label="Steer"
+      aria-valuemin={-100}
+      aria-valuemax={100}
+      aria-valuenow={0}
+      tabIndex={0}
+      className={`slide ${small ? "pad-small" : ""}`}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || finger.current !== null) return;
+        finger.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        move(e);
+      }}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <ArrowBigLeft data-action="steer_left" aria-hidden="true" className="size-8" strokeWidth={2.4} />
+      <span className="self-end pb-1.5 text-sm leading-none">Steer</span>
+      <ArrowBigRight data-action="steer_right" aria-hidden="true" className="size-8" strokeWidth={2.4} />
+      <span ref={thumb} className="slide-thumb" aria-hidden="true" />
+    </div>
+  );
+}
+
 const ABILITIES: { id: AbilityId; label: string; icon: LucideIcon; key: string }[] = [
   { id: "shield", label: "Shield", icon: Shield, key: "1" },
   { id: "turbo", label: "Turbo", icon: Zap, key: "2" },
@@ -81,12 +135,19 @@ function Group({ role, children, className = "" }: { role: Role; children: React
 /** Left-hand and right-hand halves of one role's controls. */
 function useHalves(role: Role, small: boolean, solo: boolean): [React.ReactNode, React.ReactNode] {
   const hud = useGame((s) => s.hud);
+  const slide = useGame((s) => s.steering === "slide");
   switch (role) {
     case "driver":
       return [
         <Group key="l" role={role}>
-          <Pad small={small} action="steer_left" label="Left" hint={solo ? "←" : "A"} icon={ArrowBigLeft} />
-          <Pad small={small} action="steer_right" label="Right" hint={solo ? "→" : "D"} icon={ArrowBigRight} />
+          {slide ? (
+            <SlidePad small={small} />
+          ) : (
+            <>
+              <Pad small={small} action="steer_left" label="Left" hint={solo ? "←" : "A"} icon={ArrowBigLeft} />
+              <Pad small={small} action="steer_right" label="Right" hint={solo ? "→" : "D"} icon={ArrowBigRight} />
+            </>
+          )}
         </Group>,
         <Group key="r" role={role}>
           <Pad small={small} action="brake" label="Brake" hint={solo ? "↓" : "S"} icon={Hand} />
@@ -117,20 +178,15 @@ function useHalves(role: Role, small: boolean, solo: boolean): [React.ReactNode,
         </Group>,
       ];
     case "chaos_manager": {
-      const selected = hud?.selected ?? "shield";
-      const a = hud?.abilities[selected];
-      const ready = Boolean(a && a.charges > 0 && a.cooldown === 0);
+      const pads = ABILITIES.map(({ id, label, icon, key }) => {
+        const s = hud?.abilities[id];
+        const wait = !s ? 0 : s.active > 0 ? 0 : s.charges === 0 ? 1 : s.cooldown / RULES.abilities[id].cooldownS;
+        return <Pad key={id} small={small} action={id} label={label} hint={key} icon={icon} wait={wait} live={Boolean(s && s.active > 0)} badge={s?.charges ?? 0} detail={`${s?.charges ?? 0} left${wait > 0 ? ", recharging" : ""}`} />;
+      });
+      // Alone there is a power under each thumb. Sharing a screen, they stay together.
       return [
-        <Group key="l" role={role}>
-          {ABILITIES.map(({ id, label, icon, key }) => {
-            const s = hud?.abilities[id];
-            const wait = !s ? 0 : s.active > 0 ? 0 : s.charges === 0 ? 1 : s.cooldown / RULES.abilities[id].cooldownS;
-            return <Pad key={id} small action={id} label={label} hint={key} icon={icon} wait={wait} chosen={selected === id} live={Boolean(s && s.active > 0)} badge={s?.charges ?? 0} detail={`${s?.charges ?? 0} left${wait > 0 ? ", recharging" : ""}`} />;
-          })}
-        </Group>,
-        <Group key="r" role={role}>
-          <Pad small={small} action="activate" label="Fire!" hint={solo ? "Space" : "Enter"} icon={ABILITIES.find((x) => x.id === selected)!.icon} color="var(--color-marigold)" wait={ready ? 0 : 1} detail={ready ? `${selected} ready` : `${selected} not ready`} />
-        </Group>,
+        <Group key="l" role={role}>{small ? pads : pads.slice(0, 1)}</Group>,
+        small ? null : <Group key="r" role={role}>{pads.slice(1)}</Group>,
       ];
     }
   }

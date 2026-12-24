@@ -62,3 +62,7 @@ Deviations from the PRD, Tech Stack and Mega Prompt 1, and why.
 | 41 | "I am ready" waits for the 3D scene. | Nobody should be put on the road before they can see it. |
 | 42 | Rules `slice-3`: rows of perfect bounces, a price for hammering bounce, the Navigator's lane map and marks, a safe-road bonus, drops that recharge powers, an easier first quarter. | Four jobs that matter. Numbers and trade-offs in `docs/audits/2-gameplay.md`. |
 | 43 | The lane map is drawn from the road every browser already has. | The browser needs the road to react at once. A modified browser could show the map in another seat, which is accepted. |
+| 44 | Two or three friends can start with autopilot in the empty seats. The host ticks a box, the server decides. | Four free friends at once are rare. |
+| 45 | A seat nobody ever had is marked `empty` in the result, and such a run never counts. | The 15 second rule alone would let a run that ends early slip through. |
+| 46 | Phones steer with a slide pad. Left and Right buttons stay as a setting, and are the start value on laptops. | Small corrections need degrees. A mouse and keyboard do not. |
+| 47 | One tap on a power fires it. The Fire button and its keys (Space, Enter) are gone. | Two taps for one idea was one too many. |

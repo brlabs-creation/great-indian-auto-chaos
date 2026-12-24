@@ -145,7 +145,7 @@ async function crew() {
   await host.waitForTimeout(3500);
   // Keep the jelly on for long enough to photograph everything.
   let on = true;
-  void (async () => { while (on) { await who[3].keyboard.press("Digit3").catch(() => {}); await who[3].keyboard.press("Space").catch(() => {}); await host.waitForTimeout(1500); } })();
+  void (async () => { while (on) { await who[3].keyboard.press("Digit3").catch(() => {}); await host.waitForTimeout(1500); } })();
   void (async () => { while (on) { await host.keyboard.press("ArrowDown", { delay: 900 }).catch(() => {}); await host.waitForTimeout(150); } })();
   await each(who, async (p, i) => {
     const role = ROLES[i].toLowerCase().replace(" ", "-");

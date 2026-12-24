@@ -83,11 +83,11 @@ export async function startServer(port: number) {
 export const serverRoom = (server: ColyseusTestServer, id: string) => server.getRoomById<CrewRoom>(id);
 
 /** Four independent clients in one room, each with their own role. */
-export async function joinCrew(server: ColyseusTestServer, options: { road?: string } = {}): Promise<Player[]> {
+export async function joinCrew(server: ColyseusTestServer, options: { road?: string; challenge?: string } = {}, size = 4): Promise<Player[]> {
   const host = (await server.sdk.create(ROOM_NAME, { name: "Host", ...options })) as unknown as Room<unknown, CrewState>;
-  const others = await Promise.all(ROLES.slice(1).map((_, i) => server.sdk.joinById(host.roomId, { name: `Friend ${i + 1}` }) as unknown as Promise<Room<unknown, CrewState>>));
+  const others = await Promise.all(ROLES.slice(1, size).map((_, i) => server.sdk.joinById(host.roomId, { name: `Friend ${i + 1}` }) as unknown as Promise<Room<unknown, CrewState>>));
   const players = [host, ...others].map((room, i) => new Player(room, ROLES[i]!));
-  await until("everyone sees four players", () => players.every((p) => p.state.players?.size === 4));
+  await until("everyone sees the whole crew", () => players.every((p) => p.state.players?.size === size));
   return players;
 }
 

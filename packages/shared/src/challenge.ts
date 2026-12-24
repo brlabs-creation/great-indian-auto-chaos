@@ -33,7 +33,7 @@ export type Validation = "valid" | "assisted";
 
 /** Whether a finished run counts for challenges and the leaderboard. */
 export function validate(record: Pick<MatchRecord, "crew">, tickRate: number, maxAutopilotSeconds: number): Validation {
-  return record.crew.every((c) => c.autopilotTicks <= maxAutopilotSeconds * tickRate) ? "valid" : "assisted";
+  return record.crew.every((c) => !c.empty && c.autopilotTicks <= maxAutopilotSeconds * tickRate) ? "valid" : "assisted";
 }
 
 /** `void` runs finished, but do not count: `why` says what was different. */

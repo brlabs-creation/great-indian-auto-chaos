@@ -37,6 +37,18 @@ async function enter(seat, path) {
       }
     };
   });
+  // Counts how many screen locks are held.
+  await context.addInitScript(() => {
+    window.__awake = 0;
+    if (!navigator.wakeLock) return;
+    const ask = navigator.wakeLock.request.bind(navigator.wakeLock);
+    navigator.wakeLock.request = async (type) => {
+      const lock = await ask(type);
+      window.__awake++;
+      lock.addEventListener("release", () => window.__awake--);
+      return lock;
+    };
+  });
   const page = await context.newPage();
   page.on("pageerror", (e) => problems.push(`${seat.name}: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && !page.expectErrors && problems.push(`${seat.name}: ${m.text()}`));
@@ -116,7 +128,6 @@ try {
   await host.keyboard.up("ArrowRight");
   say("the Driver steers right and all four screens see it");
   await pages[3].keyboard.press("Digit3");
-  await pages[3].keyboard.press("Space");
   await each(pages, (p) => p.getByText("Jelly Magnet on").first().waitFor({ timeout: 4000 }));
   say("the Chaos Manager fires the magnet and all four screens see it");
   await pages[1].getByRole("button", { name: "Ping" }).tap();
@@ -173,6 +184,18 @@ try {
   await pages[2].getByRole("button", { name: "Make a room" }).waitFor();
   await host.getByText("3 of 4 here").waitFor();
   say("back in the lobby on a new road, and one player left cleanly");
+
+  // ---- Three friends and autopilot ----
+  await pages[1].getByRole("button", { name: "Not ready" }).waitFor();
+  assert.ok(await host.getByRole("button", { name: "Start the auto" }).isDisabled());
+  assert.equal(await pages[1].getByLabel("Fill empty seats").count(), 0, "only the host may fill seats");
+  await host.getByLabel("Fill empty seats").click();
+  await pages[1].getByText("this run cannot become a challenge").waitFor();
+  await host.getByText("All set. Start when you like.").waitFor();
+  await host.getByRole("button", { name: "Start the auto" }).click();
+  await host.getByRole("group", { name: "Driver controls" }).first().waitFor({ timeout: 10000 });
+  await host.waitForFunction(() => window.__awake === 1, null, { timeout: 5000 });
+  say("three friends start with autopilot as the Jelly Master, and the screen stays awake");
 } catch (error) {
   problems.push(error.stack);
   if (SHOTS) for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: `${SHOTS}/failed-${i}.png` }).catch(() => {});

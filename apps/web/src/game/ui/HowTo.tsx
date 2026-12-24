@@ -37,11 +37,11 @@ const LESSON: Record<Role, { tip: string; moves: Move[] }> = {
     ],
   },
   chaos_manager: {
-    tip: "Shield stops one crash. Turbo is fast and bumpy. Magnet pulls in jelly drops. Every 25 drops charge one power again.",
+    tip: "One tap fires. Shield stops one crash. Turbo is fast and bumpy. Magnet pulls in jelly drops. Every 25 drops charge one power again.",
     moves: [
       { action: "shield", label: "Shield", key: "1" },
+      { action: "turbo", label: "Turbo", key: "2" },
       { action: "magnet", label: "Magnet", key: "3" },
-      { action: "activate", label: "Fire!", key: "Space" },
     ],
   },
 };

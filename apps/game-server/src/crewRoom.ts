@@ -24,7 +24,7 @@ import {
   type RoomPhase,
 } from "@auto-chaos/shared";
 import { isRude } from "@auto-chaos/shared/moderation";
-import { assignMessage, claimMessage, createOptions, emptyMessage, inputMessage, joinOptions, lookMessage, readyMessage, renameMessage } from "@auto-chaos/shared/messages";
+import { assignMessage, autofillMessage, claimMessage, createOptions, emptyMessage, inputMessage, joinOptions, lookMessage, readyMessage, renameMessage } from "@auto-chaos/shared/messages";
 import type { ZodType } from "zod";
 import { env } from "./env";
 import { KeyedLimiter, TokenBucket } from "./limits";
@@ -99,6 +99,15 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       this.crewNamed = true;
       return null;
     }),
+    autofill: this.action(autofillMessage, (client, { on }) => {
+      if (client.sessionId !== this.state.hostId) return "not_host";
+      if (!this.inLobby()) return "wrong_phase";
+      // A rival's score was set by four people.
+      if (this.challenge) return "needs_four";
+      this.state.autofill = on;
+      this.refreshPhase();
+      return null;
+    }),
     make_challenge: this.action(emptyMessage, () => this.makeChallenge()),
     start: this.action(emptyMessage, (client) => this.startMatch(client.sessionId)),
     again: this.action(emptyMessage, (client) => this.playAgain(client.sessionId)),
@@ -164,6 +173,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     s.round = 0;
     s.graceSeconds = env.reconnectSeconds;
     s.crewName = "";
+    s.autofill = false;
     if (!this.challenge) s.challenge = "";
     this.newRoad(this.challenge?.seed ?? options.data.road);
     this.setFixedTimestep(() => this.tick(), RULES.tickRate);
@@ -335,7 +345,8 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
 
   private crewReady() {
     const all = this.everyone();
-    return all.length === NET.crewSize && all.every(([, p]) => p.status === "online" && p.ready && p.role) && new Set(all.map(([, p]) => p.role)).size === NET.crewSize;
+    const enough = all.length === NET.crewSize || (this.state.autofill && !this.challenge && all.length >= NET.minCrew);
+    return enough && all.every(([, p]) => p.status === "online" && p.ready && p.role) && new Set(all.map(([, p]) => p.role)).size === all.length;
   }
 
   /** WAITING and READY follow from who is here. Nothing else can set them. */
@@ -355,7 +366,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     if (!this.inLobby()) return "wrong_phase";
     if (!this.crewReady()) return "crew_not_ready";
     const now = Date.now();
-    const seats = Object.fromEntries(this.everyone().map(([playerId, p]) => [p.role, { playerId, name: p.name }])) as Record<Role, { playerId: string; name: string }>;
+    const seats = Object.fromEntries(this.everyone().map(([playerId, p]) => [p.role, { playerId, name: p.name }])) as Partial<Record<Role, { playerId: string; name: string }>>;
     this.match = new Match(this.state.seed, seats, now + NET.countdownMs);
     const sim = new SimSnapshot();
     for (const h of this.match.sim.hazards) sim.hazards.push(h);

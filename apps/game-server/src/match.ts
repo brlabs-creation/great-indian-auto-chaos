@@ -22,7 +22,7 @@ import { NET, type CrewRecord } from "@auto-chaos/shared";
 
 const AUTOPILOT = "autopilot";
 
-type Seat = { name: string; reconnects: number; autopilotTicks: number; heardAt: number };
+type Seat = { name: string; empty?: true; reconnects: number; autopilotTicks: number; heardAt: number };
 
 /** One run of one crew: the rules, who may touch them, and a log that can reproduce the score. Knows nothing about sockets. */
 export class Match {
@@ -38,14 +38,15 @@ export class Match {
 
   constructor(
     readonly seed: string,
-    players: Record<Role, { playerId: string; name: string }>,
+    /** Seats without a player belong to autopilot from the first tick. */
+    players: Partial<Record<Role, { playerId: string; name: string }>>,
     /** When the auto starts moving. Nobody can send controls before that, so silence counts from here. */
     startAt: number,
   ) {
     this.course = createCourse(seed);
     this.sim = createSim(this.course);
-    this.crew = Object.fromEntries(ROLES.map((r) => [r, { name: players[r].name, reconnects: 0, autopilotTicks: 0, heardAt: startAt }])) as Record<Role, Seat>;
-    for (const role of ROLES) this.seats.claim(role, players[role].playerId);
+    this.crew = Object.fromEntries(ROLES.map((r) => [r, { name: players[r]?.name ?? "Autopilot", ...(!players[r] && { empty: true }), reconnects: 0, autopilotTicks: 0, heardAt: startAt }])) as Record<Role, Seat>;
+    for (const role of ROLES) this.seats.claim(role, players[role]?.playerId ?? `${AUTOPILOT}:${role}`);
   }
 
   /** Uses one player's input, or says why not. */
@@ -139,8 +140,8 @@ export class Match {
       chaos_manager: { abilitiesUsed: s.abilitiesUsed, shieldBlocks: s.shieldBlocks, turboHits: s.turboHits },
     };
     return ROLES.map((role) => {
-      const { name, reconnects, autopilotTicks } = this.crew[role];
-      return { role, name, reconnects, autopilotTicks, stats: stats[role] };
+      const { name, reconnects, autopilotTicks, empty } = this.crew[role];
+      return { role, name, reconnects, autopilotTicks, ...(empty && { empty }), stats: stats[role] };
     });
   }
 

@@ -30,6 +30,8 @@ describe("comparing a rival run", () => {
   ])("does not count: %s", (why, c, r, v) => expect(judge(c, r, v)).toEqual({ outcome: "void", scoreDelta: 0, why }));
   it("allows a short reconnect but not a missing player", () => {
     const crew = (ticks: number) => ({ crew: [{ autopilotTicks: ticks }] }) as never;
+    // A seat nobody ever had does not count, even if the run was over in five seconds.
+    expect(validate({ crew: [{ autopilotTicks: 5 * 60, empty: true }] } as never, 60, 15)).toBe("assisted");
     expect(validate(crew(450), 30, 15)).toBe("valid");
     expect(validate(crew(451), 30, 15)).toBe("assisted");
   });

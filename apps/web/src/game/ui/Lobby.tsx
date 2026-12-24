@@ -82,7 +82,7 @@ function AwayLabel({ until }: { until: number }) {
   return <>Reconnecting, {useSecondsLeft(until, true)} s</>;
 }
 
-function Seat({ role, who, mine, canFree }: { role: Role; who: CrewMember | undefined; mine: boolean; canFree: boolean }) {
+function Seat({ role, who, mine, canFree, autopilot }: { role: Role; who: CrewMember | undefined; mine: boolean; canFree: boolean; autopilot: boolean }) {
   const copy = ROLE_COPY[role];
   const taken = who !== undefined && !mine;
   return (
@@ -105,8 +105,8 @@ function Seat({ role, who, mine, canFree }: { role: Role; who: CrewMember | unde
             {copy.name}
             {!who && <span className="sr-only">, free seat</span>}
           </span>
-          <span className="block truncate text-sm leading-snug text-ink-soft short:text-xs">
-            {!who ? copy.brief : who.status === "away" ? <AwayLabel until={who.graceEndsAt} /> : `${who.name}${mine ? " (you)" : ""}`}
+          <span className="block text-sm leading-tight wrap-break-word text-ink-soft">
+            {!who ? (autopilot ? "Autopilot" : copy.brief) : who.status === "away" ? <AwayLabel until={who.graceEndsAt} /> : `${who.name}${mine ? " (you)" : ""}`}
           </span>
         </span>
         {who?.ready && (
@@ -128,9 +128,10 @@ function Seat({ role, who, mine, canFree }: { role: Role; who: CrewMember | unde
 function statusLine(room: Room, mine: CrewMember | undefined): string {
   const here = room.crew.length;
   const host = room.crew.find((p) => p.id === room.hostId);
-  if (here < NET.crewSize) return `${here} of ${NET.crewSize} here. Share the code to fill the auto.`;
+  const filled = room.autofill && here >= NET.minCrew;
+  if (here < NET.crewSize && !filled) return `${here} of ${NET.crewSize} here. Share the code to fill the auto.`;
   if (!mine?.role) return "Pick a seat to get going.";
-  if (!mine.ready) return "Everyone is here. Say when you are ready.";
+  if (!mine.ready) return filled ? "Autopilot fills in. Say when you are ready." : "Everyone is here. Say when you are ready.";
   if (room.phase === "ready") return room.hostId === room.meId ? "All set. Start when you like." : `All set. Waiting for ${host?.name ?? "the host"} to start.`;
   const slow = room.crew.filter((p) => !p.ready).map((p) => p.name);
   return `Waiting for ${slow.join(" and ")}.`;
@@ -145,6 +146,7 @@ export function Lobby({ room }: { room: Room }) {
   const [lesson, setLesson] = useState(false);
   const host = room.hostId === room.meId;
   const standing = room.crew.filter((p) => !p.role);
+  const short = room.crew.length >= NET.minCrew && room.crew.length < NET.crewSize;
   return (
     <div className="safe absolute inset-0 flex items-end justify-center landscape:items-center landscape:justify-end lg:pr-12!">
       <section aria-label="Crew room" className="board anim-rise grid max-h-full w-full max-w-lg grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-5 landscape:w-[58%] short:gap-2 short:p-3">
@@ -166,7 +168,7 @@ export function Lobby({ room }: { room: Room }) {
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 short:grid-cols-2 short:gap-1.5" aria-label="Seats">
           {ROLES.map((role) => {
             const who = room.crew.find((p) => p.role === role);
-            return <Seat key={role} role={role} who={who} mine={who !== undefined && who.id === room.meId} canFree={host} />;
+            return <Seat key={role} role={role} who={who} mine={who !== undefined && who.id === room.meId} canFree={host} autopilot={short && room.autofill} />;
           })}
         </ul>
 
@@ -179,8 +181,23 @@ export function Lobby({ room }: { room: Room }) {
           {actionError ? ACTION_ERROR[actionError] : statusLine(room, mine)}
         </p>
 
+        {short &&
+          (room.challenge ? (
+            <p className="text-sm font-semibold text-ink-soft">A challenge needs a person in all four seats.</p>
+          ) : host ? (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-ink/8 px-3 py-1.5 leading-tight font-semibold">
+              <input type="checkbox" checked={room.autofill} className="size-6 shrink-0 accent-pink-deep" onChange={(e) => void online.ask("autofill", { on: e.target.checked })} />
+              <span>
+                Fill empty seats with autopilot
+                <span className="block text-sm text-ink-soft">This run cannot become a challenge.</span>
+              </span>
+            </label>
+          ) : (
+            room.autofill && <p className="text-sm font-semibold text-ink-soft">Autopilot joins in, so this run cannot become a challenge.</p>
+          ))}
+
         <p className="hidden text-sm font-semibold text-ink-soft pointer-coarse:portrait:block">Turn your phone sideways before the start. You see more road that way.</p>
-        <div className={`grid gap-2.5 ${host ? "grid-cols-2" : ""}`}>
+        <div className={`grid gap-2.5 short:sticky short:-bottom-3 short:z-10 short:-mx-3 short:bg-cream short:px-3 short:pt-1 short:pb-2.5 ${host ? "grid-cols-2" : ""}`}>
           <button
             type="button"
             className={`btn ${mine?.ready ? "bg-white!" : "btn-main short:min-h-12"}`}

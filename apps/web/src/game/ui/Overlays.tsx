@@ -1,12 +1,12 @@
 "use client";
 
 import { crewAwards, type RunResult } from "@auto-chaos/game-core";
-import type { ResultStatus, Verdict, VoidReason } from "@auto-chaos/shared";
+import { NET, type ResultStatus, type Verdict, type VoidReason } from "@auto-chaos/shared";
 import { Check, Link as LinkIcon, RotateCw, Smartphone, Swords } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { director } from "../director";
-import { useGame, type Fault, type Quality } from "../store";
+import { useGame, type Fault, type Quality, type Steering } from "../store";
 import { online } from "../online/client";
 import { me, useOnline } from "../online/store";
 import { JellyIcon } from "./JellyIcon";
@@ -66,7 +66,7 @@ function Panel({ label, children, wide = false }: { label: string; children: Rea
 }
 
 export function PauseMenu() {
-  const { muted, volume, calm, quality } = useGame();
+  const { muted, volume, calm, quality, steering } = useGame();
   const live = useOnline((s) => s.link !== "off");
   return (
     <Panel label={live ? "Menu" : "Paused"}>
@@ -88,6 +88,13 @@ export function PauseMenu() {
         <label className="flex min-h-11 items-center justify-between gap-4">
           Less motion
           <input type="checkbox" checked={calm} className="size-6 accent-pink-deep" onChange={(e) => director.set({ calm: e.target.checked })} />
+        </label>
+        <label className="flex min-h-11 items-center justify-between gap-4">
+          Steering
+          <select value={steering} className="min-h-11 rounded-lg bg-white px-3" onChange={(e) => director.set({ steering: e.target.value as Steering })}>
+            <option value="slide">Slide pad</option>
+            <option value="buttons">Left and Right</option>
+          </select>
         </label>
         <label className="flex min-h-11 items-center justify-between gap-4">
           Graphics
@@ -116,7 +123,7 @@ const VOID_REASON: Record<VoidReason, string> = {
   cancelled: "The challenge was taken down.",
   rules_changed: "The game was updated in between.",
   wrong_road: "This was a different road.",
-  autopilot: "Autopilot drove for too long. All four seats need a player.",
+  autopilot: "Autopilot held a seat for too long. All four seats need a person.",
   same_match: "This is the run you are trying to beat.",
 };
 
@@ -198,7 +205,7 @@ function CrewAgain() {
         Leave the crew
       </button>
       <p className="col-span-2 text-center text-sm font-semibold text-ink-soft" role="status">
-        {agreed} of {here.length} want {room?.challenge ? "another try" : "another road"}.{here.length < 4 && " You will need a new friend for the empty seat."}
+        {agreed} of {here.length} want {room?.challenge ? "another try" : "another road"}.{here.length < NET.crewSize && !room?.autofill && " You will need a new friend for the empty seat, or autopilot."}
       </p>
     </div>
   );

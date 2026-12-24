@@ -12,6 +12,8 @@ export type PlayerStatus = "online" | "away" | "gone";
 
 export const NET = {
   crewSize: 4,
+  /** With this many people, the host can let autopilot fill the other seats. */
+  minCrew: 2,
   countdownMs: 3500,
   reconnectSeconds: 15,
   /** A held control goes back to neutral when its player has been silent for this long. */
@@ -55,7 +57,7 @@ export function freeName(name: string, taken: readonly string[]): string {
 export const CLOSE = { roomExpired: 4011, serverError: 4012 } as const;
 
 /** Why the server said no to a lobby action. */
-export type ActionError = "bad_payload" | "rate_limited" | "wrong_phase" | "not_host" | "role_taken" | "no_role" | "crew_not_ready" | "unknown_player" | "rude_name" | "not_counted" | "no_score" | "switched_off" | "unavailable";
+export type ActionError = "bad_payload" | "rate_limited" | "wrong_phase" | "not_host" | "role_taken" | "no_role" | "crew_not_ready" | "needs_four" | "unknown_player" | "rude_name" | "not_counted" | "no_score" | "switched_off" | "unavailable";
 
 /** Why a room could not be created or joined. */
 export type JoinError = "not_found" | "full" | "playing" | "too_many_requests" | "server_full" | "unreachable" | ChallengeError;
@@ -76,6 +78,8 @@ export type CrewRecord = {
   reconnects: number;
   /** Simulation ticks during which autopilot held this seat. */
   autopilotTicks: number;
+  /** Nobody ever had this seat. Such a run never counts for challenges, however short it was. */
+  empty?: true;
   stats: Record<string, number>;
 };
 

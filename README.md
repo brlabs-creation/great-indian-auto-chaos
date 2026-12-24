@@ -26,7 +26,7 @@ To play on phones, connect them to the same Wi-Fi and open `http://<your compute
 2. Three friends join, everyone picks a different seat and presses **I am ready**.
 3. The host presses **Start the auto**.
 
-After a run with all four players, press **Challenge another crew** and send the link. The other crew plays the same road under the same rules, and has to score more.
+Two or three friends can play too: the host ticks **Fill empty seats with autopilot**. After a run with all four players, press **Challenge another crew** and send the link. The other crew plays the same road under the same rules, and has to score more.
 
 To try it on one computer, open four separate windows. Browser tabs in the background stop playing, and autopilot takes their seats.
 
@@ -35,11 +35,11 @@ To try it on one computer, open four separate windows. Browser tabs in the backg
 | Role | On its own | When playing all four seats |
 | --- | --- | --- |
 | Driver | ← → steer, ↓ brake | A D steer, S brake |
-| Navigator | ← → choose road, ↑ ping | Q E choose road, W ping |
+| Navigator | 1 2 3 mark a lane, ← → choose road, ↑ ping | Q E choose road, W ping |
 | Jelly Master | ← → balance, ↑ bounce | ← → balance, ↑ bounce |
-| Chaos Manager | 1 2 3 choose, Space fire | 1 2 3 choose, Enter fire |
+| Chaos Manager | 1 shield, 2 turbo, 3 magnet | 1 2 3 |
 
-Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Phones get on-screen buttons.
+Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Phones get on-screen buttons and a slide pad for steering (Left and Right buttons are in the menu).
 
 ## Useful addresses
 

@@ -10,6 +10,8 @@ export type Room = {
   meId: string;
   hostId: string;
   crewName: string;
+  /** Autopilot takes the empty seats. */
+  autofill: boolean;
   /** The challenge this crew is playing. */
   challenge: Challenge | null;
   /** What became of the last result. */

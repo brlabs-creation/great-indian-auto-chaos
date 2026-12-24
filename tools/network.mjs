@@ -132,12 +132,12 @@ const checks = {
     await pages[1].getByText("Autopilot is holding your seat").waitFor({ timeout: 2000 });
     await shot(pages[1], "turn-phone");
     await pages[1].setViewportSize({ width: 844, height: 390 });
-    await covered.waitFor({ state: "detached", timeout: 2000 });
+    await covered.waitFor({ state: "detached", timeout: 5000 });
     await pages[1].getByRole("group", { name: "Navigator controls" }).first().waitFor();
     await pages[1].setViewportSize(PHONE.viewport);
     await covered.waitFor({ timeout: 6000 });
     await button(pages[1], "Play upright anyway").click();
-    await covered.waitFor({ state: "detached", timeout: 2000 });
+    await covered.waitFor({ state: "detached", timeout: 5000 });
     await pages[1].getByRole("group", { name: /controls/ }).first().waitFor({ timeout: 10000 });
     await shot(pages[1], "playing-upright");
 

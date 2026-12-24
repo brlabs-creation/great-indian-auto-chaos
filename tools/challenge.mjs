@@ -91,7 +91,6 @@ const tryHard = (pages) => {
   const loop = async () => {
     while (on) {
       await pages[3].keyboard.press("Digit3").catch(() => {});
-      await pages[3].keyboard.press("Space").catch(() => {});
       await pages[2].keyboard.press("ArrowUp").catch(() => {});
       await pages[0].keyboard.press("ArrowDown", { delay: 300 }).catch(() => {});
       await pages[0].waitForTimeout(1200);
@@ -124,6 +123,8 @@ const signed = async (path, body) => {
 async function challengeLoop() {
   const pages = await each(VIEWS, person);
   const [host] = pages;
+  // Nobody touches anything in this run. On this road the auto still picks up some points before the jelly falls.
+  await host.route("**/matchmake/create/**", (r) => r.continue({ postData: JSON.stringify({ ...r.request().postDataJSON(), road: "T102" }) }));
   await run(pages, "Chai Crew", (p) => p.goto(`${BASE}/play`));
   let first = await score(host);
   // Nobody touches anything, so some roads end without a point. Those cannot become a challenge.

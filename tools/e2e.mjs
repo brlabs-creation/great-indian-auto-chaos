@@ -123,6 +123,12 @@ const checks = {
       const b = await page.getByRole("button", { name, exact: true }).boundingBox();
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
     };
+    // Laptops start with buttons and phones with the slide pad. The menu changes it for both.
+    await page.getByRole("button", { name: "Pause" }).click();
+    assert.equal(await page.getByLabel("Steering").inputValue(), "slide");
+    await page.getByLabel("Steering").selectOption("buttons");
+    await page.getByRole("button", { name: "Keep going" }).click();
+    await page.waitForFunction(() => /playing/.test(document.querySelector("details")?.textContent ?? ""), null, { timeout: 15000 });
     const touch = await page.context().newCDPSession(page);
     const points = [{ ...(await middle("Right")), id: 1 }, { ...(await middle("Brake")), id: 2 }];
     const from = await telemetry(page);
@@ -131,6 +137,28 @@ const checks = {
     await until(page, (t) => t.x > from.x + 0.5);
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     assert.equal(await page.locator(".pad[data-pressed]").count(), 0);
+  },
+
+  async "the slide pad steers by degrees together with the brake, and lets go cleanly"() {
+    const page = await open(LANDSCAPE);
+    await start(page, "Driver");
+    const pad = await page.getByRole("slider", { name: "Steer" }).boundingBox();
+    const brake = await page.getByRole("button", { name: "Brake" }).boundingBox();
+    const y = pad.y + pad.height / 2;
+    const at = (x) => [{ x, y, id: 1 }, { x: brake.x + 40, y: brake.y + 40, id: 2 }];
+    const touch = await page.context().newCDPSession(page);
+    // The browser hands out finger moves once a frame.
+    const wheel = (from, to) => page.waitForFunction(([a, b]) => { const v = +document.querySelector(".slide").getAttribute("aria-valuenow"); return v >= a && v <= b; }, [from, to], { timeout: 4000 });
+    const from = await telemetry(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(pad.x + pad.width / 2) });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(pad.x + pad.width * 0.65) });
+    await wheel(20, 80);
+    assert.equal(await page.locator(".pad[data-pressed]").count(), 1);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(pad.x + pad.width + 60) });
+    await wheel(100, 100);
+    await until(page, (t) => t.x > from.x + 0.5);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await wheel(0, 0);
   },
 
   async "the Navigator chooses a road at the split"() {
@@ -153,13 +181,14 @@ const checks = {
       await page.locator(".pad").first().waitFor();
       await page.waitForTimeout(400);
       const report = await page.evaluate(() => {
-        const boxes = [...document.querySelectorAll(".pad, .btn:not(.pad), .board")].map((el) => ({ name: el.textContent.slice(0, 14), r: el.getBoundingClientRect() }));
+        const boxes = [...document.querySelectorAll(".pad, .slide, .btn:not(.pad), .board")].map((el) => ({ name: el.textContent.slice(0, 14), r: el.getBoundingClientRect() }));
         const bad = [];
         boxes.forEach(({ name, r }, i) => {
           if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push(`${name} is off screen`);
           if (r.width < 44 || r.height < 44) bad.push(`${name} is too small to touch`);
           for (const o of boxes.slice(i + 1)) if (r.left < o.r.right && o.r.left < r.right && r.top < o.r.bottom && o.r.top < r.bottom) bad.push(`${name} overlaps ${o.name}`);
         });
+        for (const label of document.querySelectorAll(".pad > span:not([aria-hidden])")) if (parseFloat(getComputedStyle(label).fontSize) < 14) bad.push(`${label.textContent} is smaller than 14 px`);
         for (const fx of [0.42, 0.5, 0.58]) for (const fy of [0.3, 0.45, 0.6]) if (document.elementFromPoint(innerWidth * fx, innerHeight * fy)?.tagName !== "CANVAS") bad.push(`view is covered at ${fx}, ${fy}`);
         return bad;
       });

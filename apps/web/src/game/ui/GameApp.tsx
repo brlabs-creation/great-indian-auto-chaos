@@ -15,6 +15,7 @@ import { CrewMenu, type Entry } from "./CrewMenu";
 import { Connecting, LostScreen, Reconnecting } from "./NetStatus";
 import { Countdown, FaultScreen, Loading, PauseMenu, Results, RotatePrompt } from "./Overlays";
 import { RoleSelect } from "./RoleSelect";
+import { stayAwake } from "./screen";
 
 const GameCanvas = dynamic(() => import("../scene/GameCanvas"), { ssr: false });
 
@@ -84,7 +85,7 @@ export function GameApp({ road, dev, environment, ...entry }: Entry & { road: st
     // Browsers without WebGL 2 at all. A blocked graphics chip is found when the scene starts.
     if (typeof WebGL2RenderingContext === "undefined") return director.fail("unsupported");
     useGame.setState({ environment, look: identity.look });
-    director.boot({ road, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, tier: firstTier() });
+    director.boot({ road, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, tier: firstTier(), touch: matchMedia("(pointer: coarse)").matches });
   }, [road, environment]);
 
   // The menu comes first. A laptop then builds the scene as soon as it has time.
@@ -122,6 +123,8 @@ export function GameApp({ road, dev, environment, ...entry }: Entry & { road: st
       director.pause();
     };
   }, []);
+
+  useEffect(() => (inRun ? stayAwake() : undefined), [inRun]);
 
   useEffect(() => {
     if (!askToTurn) return;

@@ -14,6 +14,7 @@ const role = z.enum(ROLES);
 export const inputMessage = z.strictObject({ role, seq: z.int().nonnegative(), input: z.unknown() });
 export const claimMessage = z.strictObject({ role });
 export const readyMessage = z.strictObject({ ready: z.boolean() });
+export const autofillMessage = z.strictObject({ on: z.boolean() });
 export const renameMessage = z.strictObject({ name: z.string().max(80) });
 export const assignMessage = z.strictObject({ playerId: z.string().max(32), role: role.nullable() });
 export const emptyMessage = z.union([z.undefined(), z.null(), z.strictObject({})]);

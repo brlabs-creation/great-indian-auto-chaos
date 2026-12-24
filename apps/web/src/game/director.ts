@@ -7,7 +7,7 @@ import { online } from "./online/client";
 import { me, serverNow, useOnline } from "./online/store";
 import { LocalSession } from "./session/localSession";
 import type { GameSession } from "./session/session";
-import { useGame, type Fault, type Hud, type LaneMap, type Quality, type SeatMode, type Tier } from "./store";
+import { useGame, type Fault, type Hud, type LaneMap, type Quality, type SeatMode, type Steering, type Tier } from "./store";
 
 const COUNTDOWN_S = 3;
 const HUD_INTERVAL_S = 0.1;
@@ -92,9 +92,9 @@ class Director {
   }
 
   /** Called once by the page. `road` replays a shared road. */
-  boot(options: { road?: string | null; calm: boolean; tier: Tier }) {
+  boot(options: { road?: string | null; calm: boolean; tier: Tier; touch: boolean }) {
     if (this.phases.phase !== "boot") return;
-    let saved: Partial<{ muted: boolean; volume: number; calm: boolean; quality: Quality }> = {};
+    let saved: Partial<{ muted: boolean; volume: number; calm: boolean; quality: Quality; steering: Steering }> = {};
     try {
       const parsed: unknown = JSON.parse(storage.get(SETTINGS_KEY) ?? "{}");
       if (parsed && typeof parsed === "object") saved = parsed;
@@ -107,6 +107,7 @@ class Director {
       muted,
       volume,
       quality,
+      steering: saved.steering === "slide" || saved.steering === "buttons" ? saved.steering : options.touch ? "slide" : "buttons",
       tier: quality === "auto" ? options.tier : quality,
       best: Number(storage.get(BEST_KEY)) || 0,
     });
@@ -236,12 +237,12 @@ class Director {
     else this.pause();
   }
 
-  set(settings: Partial<{ muted: boolean; volume: number; calm: boolean; quality: Quality }>) {
+  set(settings: Partial<{ muted: boolean; volume: number; calm: boolean; quality: Quality; steering: Steering }>) {
     useGame.setState(settings);
-    const { muted, volume, calm, quality } = useGame.getState();
+    const { muted, volume, calm, quality, steering } = useGame.getState();
     if (settings.quality && settings.quality !== "auto") useGame.setState({ tier: settings.quality });
     audio.setVolume(muted ? 0 : volume);
-    storage.set(SETTINGS_KEY, JSON.stringify({ muted, volume, calm, quality }));
+    storage.set(SETTINGS_KEY, JSON.stringify({ muted, volume, calm, quality, steering }));
   }
 
   /** Returns true when the key belongs to the game, so the page can stop it from scrolling. */

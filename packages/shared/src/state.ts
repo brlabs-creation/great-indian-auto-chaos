@@ -96,6 +96,8 @@ export const CrewState = schema(
     round: t.uint16(),
     seed: t.string(),
     crewName: t.string(),
+    /** The host lets autopilot take the seats nobody is in. */
+    autofill: t.boolean(),
     /** The Challenge this crew is playing, as JSON. Empty for a free run. */
     challenge: t.string(),
     /** ResultStatus as JSON. Empty until a match has finished. */

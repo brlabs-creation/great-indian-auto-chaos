@@ -6,7 +6,8 @@ Colyseus 0.18 (`@colyseus/core` 0.18.30, `@colyseus/schema` 5.0.53, `@colyseus/s
 
 `WAITING → READY → COUNTDOWN → PLAYING → RESULTS → WAITING` again if everyone agrees, or `CLOSED`.
 
-- The host can start only when four players are connected, seated in different roles and ready.
+- The host can start when four players are connected, seated in different roles and ready.
+- With two or three, the host can tick "Fill empty seats with autopilot" (`autofill`). The empty seats belong to autopilot from the first tick. Such a run is marked and never counts for challenges. A room opened from a challenge link always needs four.
 - All four count down to the same server time (`startAt`), 3.5 s after the host presses start.
 - If someone drops during the countdown, the crew returns to the lobby.
 - An idle lobby closes after 10 minutes, a results screen after 2 minutes.
@@ -22,6 +23,8 @@ Colyseus 0.18 (`@colyseus/core` 0.18.30, `@colyseus/schema` 5.0.53, `@colyseus/s
 | Jelly wobble, particles, camera, sound | | Local only |
 
 State goes out 20 times a second. A held control returns to neutral after 0.7 s of silence, and autopilot takes the seat after 2.5 s. The server refuses inputs for another role, old sequence numbers, malformed messages, more than 40 inputs a second, and inputs outside a run.
+
+**The Navigator's map is a hint, not a secret.** Every browser has the whole road, because it moves the auto itself between two updates. Someone who changes their own browser could see the map in another seat. The server still decides every hit and point.
 
 ## Losing the connection
 
