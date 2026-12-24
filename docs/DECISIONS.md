@@ -66,3 +66,11 @@ Deviations from the PRD, Tech Stack and Mega Prompt 1, and why.
 | 45 | A seat nobody ever had is marked `empty` in the result, and such a run never counts. | The 15 second rule alone would let a run that ends early slip through. |
 | 46 | Phones steer with a slide pad. Left and Right buttons stay as a setting, and are the start value on laptops. | Small corrections need degrees. A mouse and keyboard do not. |
 | 47 | One tap on a power fires it. The Fire button and its keys (Space, Enter) are gone. | Two taps for one idea was one too many. |
+| 48 | A place is data: 18 kits, 36 states and union territories, 101 cities. Only the chosen place's model files are downloaded. | Adding a city must not need new code, and a phone must not pay for all of India. |
+| 49 | The road depends on seed and place. The server builds it, browsers only show it. | A place changes scores, so it belongs to the rules. Rules are now `slice-4`. |
+| 50 | Most votes decide the place, the host decides a tie, a change takes back "ready". | Nobody may be driven off to a place they did not see. |
+| 51 | The journey shows only start and finish until the brand confirms stops. | Made-up progress would look like news. |
+| 52 | The supplied logo is cropped from a phone picture and used in a few places, marked as pending. The line "Not an official product of any brand." stays. | The owner asked for the logo, but there is no written approval yet. One switch in `brand.ts` changes both. |
+| 53 | No product, flavour, price or shop link is shown. A production build refuses unapproved products. | We have none, and nothing may be invented. |
+| 54 | The passport (visited places, best scores, missions) lives in the browser only. | It needs no account and no personal data. |
+| 55 | Seven kinds of missions instead of one per city written by hand. | They can be proven to be possible on every road. |

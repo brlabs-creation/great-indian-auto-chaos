@@ -2,6 +2,10 @@
 
 > Fix prompt 1 (24 December 2026) changed speed, rules and controls. Its newer numbers are in [FIX_REPORT_1.md](FIX_REPORT_1.md).
 
+## Fix prompt 2, India and brand, 24 December 2026
+
+See [FIX_REPORT_2.md](FIX_REPORT_2.md).
+
 ## After the three audits, 24 December 2026
 
 130 of 130 unit and room tests, all browser suites, 13 of 13 attacks and 5 of 5 failure checks pass. Details and limits:

@@ -71,7 +71,7 @@ Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Pho
 - `apps/web/src/game/online`: the browser's end of a room.
 - `apps/web/src/game/scene`: the 3D world. `ui`: screens and controls. `director.ts`: runs the round.
 - `apps/web/src/server`: database, challenges, campaign and admin. `supabase/migrations`: the tables.
-- `docs`: [going online](docs/OPERATIONS.md), [analytics](docs/ANALYTICS.md), [multiplayer and hosting](docs/MULTIPLAYER.md), [decisions](docs/DECISIONS.md), [design system](docs/DESIGN_SYSTEM.md), [plan](docs/IMPLEMENTATION_PLAN.md), [test report](docs/TEST_REPORT.md), audits of the [screens](docs/audits/1-ux.md), the [gameplay](docs/audits/2-gameplay.md) and [readiness](docs/audits/3-production.md).
+- `docs`: [going online](docs/OPERATIONS.md), [analytics](docs/ANALYTICS.md), [multiplayer and hosting](docs/MULTIPLAYER.md), [Explore India](docs/INDIA.md), [brand assets](docs/BRAND_ASSETS.md), [decisions](docs/DECISIONS.md), [design system](docs/DESIGN_SYSTEM.md), [plan](docs/IMPLEMENTATION_PLAN.md), [test report](docs/TEST_REPORT.md), audits of the [screens](docs/audits/1-ux.md), the [gameplay](docs/audits/2-gameplay.md) and [readiness](docs/audits/3-production.md).
 - `licenses`: asset credits and third-party notices.
 
 A BR Labs concept with original placeholder art. It uses no NoKlu logos, packaging or campaign material.

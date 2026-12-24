@@ -18,8 +18,23 @@
 | `challenge_completed` | Website, after comparing | `challenge_id`, `outcome`, `score_delta` |
 | `result_shared` | Browser | `challenge_id`, `share_method`, `result_type` |
 | `campaign_qr_scanned` | Website | `campaign_event_id` |
+| `brand_logo_seen` | Browser, once per page view and place | `place` (one of the names in `BRAND_PLACES`) |
+| `pit_stop_seen` | Browser | none |
+| `product_viewed` | Browser | `product` (id from `brand.ts`) |
+| `brand_cta_clicked` | Browser | `cta` (`discover` or `flavours`) |
+| `destination_selected` | Browser | `state`, `city`, `source` (ids of game roads and the screen they were picked on) |
+| `destination_voted` | Game server | `map_id` |
+| `place_completed` | Browser | `map_id` |
 
 Events may also carry `source` (the site someone came from), `campaign` (the event's address name) and `device` (phone, tablet or desktop).
+
+## Reading the brand numbers
+
+**An impression is not a conversion.** `brand_logo_seen`, `pit_stop_seen` and `product_viewed` only say that something was on a screen: at least half of the mark or card was visible. They do not show that anybody noticed it, liked it, visited a website or bought anything. Report them as "times shown", never as reach, people, leads or sales.
+
+`brand_cta_clicked` is the only action in this group. It means somebody pressed a button that opens the brand's own website. What happens there is not measured by us. These buttons are hidden until there is an approved address, so today the count is always zero.
+
+`destination_selected` names a road in the game. It says nothing about where a player is. All of these come from browsers, so they can be faked or blocked: use them to compare, not to bill.
 
 ## What is never stored
 

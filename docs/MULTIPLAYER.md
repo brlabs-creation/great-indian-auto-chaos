@@ -13,6 +13,8 @@ Colyseus 0.18 (`@colyseus/core` 0.18.30, `@colyseus/schema` 5.0.53, `@colyseus/s
 - An idle lobby closes after 10 minutes, a results screen after 2 minutes.
 - When the host leaves, the player who has been there longest becomes host.
 
+Before the start the crew also agrees on a place: message `destination`, one vote each, counted by the server. See `INDIA.md`.
+
 ## Who decides what
 
 | | Server | Browser |
