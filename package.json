@@ -23,6 +23,7 @@
     "test:crew": "node tools/crew.mjs",
     "test:network": "node tools/network.mjs",
     "test:challenge": "node tools/challenge.mjs",
+    "test:explore": "node tools/explore.mjs",
     "test:attack": "node tools/attack.mjs",
     "test:failures": "node tools/failures.mjs",
     "measure:perf": "node tools/perf.mjs",

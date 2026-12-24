@@ -46,7 +46,7 @@ async function crew(job: Job, out: Report) {
       if (state.phase !== "playing" || !state.matchId) return;
       const now = performance.now();
       if (!session) {
-        session = new NetSession(state.seed, (r, input) => {
+        session = new NetSession(state.seed, state.mapId, (r, input) => {
           sent.set(seq, performance.now());
           room.send("input" as never, { role: r, seq, input } as never);
           return seq++;

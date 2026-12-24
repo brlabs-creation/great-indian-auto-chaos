@@ -114,13 +114,15 @@ try {
   await pages[2].getByText("Waiting for Asha to start").waitFor();
   await shot(host, "lobby-ready");
   await shot(pages[2], "lobby-ready-phone");
+  // The countdown is short, so the wait for its text begins before the start.
+  const briefed = pages[1].getByText(/Navigator:/).waitFor().then(() => shot(pages[1], "countdown"));
+  briefed.catch(() => {});
   await host.getByRole("button", { name: "Start the auto" }).click();
   say("everyone ready, started by the host");
 
   // ---- One shared auto ----
   await each(pages, (p) => p.locator("details", { hasText: "Dev" }).locator("summary").click());
-  await pages[1].getByText(/Navigator:/).waitFor();
-  await shot(pages[1], "countdown");
+  await briefed;
   await each(pages, (p) => p.getByRole("group", { name: /controls/ }).first().waitFor());
   await each(pages, (p) => p.waitForFunction(() => /s [1-9]\d* ·/.test(document.querySelector("details")?.textContent ?? ""), null, { timeout: 15000 }));
 

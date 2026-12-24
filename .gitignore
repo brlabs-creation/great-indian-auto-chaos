@@ -13,4 +13,5 @@ next-env.d.ts
 .DS_Store
 .local/
 .next-check/
+.next-dev/
 data/

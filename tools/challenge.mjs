@@ -124,7 +124,7 @@ async function challengeLoop() {
   const pages = await each(VIEWS, person);
   const [host] = pages;
   // Nobody touches anything in this run. On this road the auto still picks up some points before the jelly falls.
-  await host.route("**/matchmake/create/**", (r) => r.continue({ postData: JSON.stringify({ ...r.request().postDataJSON(), road: "T102" }) }));
+  await host.route("**/matchmake/create/**", (r) => r.continue({ postData: JSON.stringify({ ...r.request().postDataJSON(), road: "T295" }) }));
   await run(pages, "Chai Crew", (p) => p.goto(`${BASE}/play`));
   let first = await score(host);
   // Nobody touches anything, so some roads end without a point. Those cannot become a challenge.

@@ -4,11 +4,12 @@
  * That shows what the rules do. It does not show whether people have fun.
  *
  * npx tsx tools/balance.mts [roads per crew, 240]   JSON=file also writes the numbers.
+ * PLACES=1 plays every place instead and says how often a crew arrives and finishes the mission of that place.
  */
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { ROLES, RULES, SeatMap, createCourse, createSim, laneToMark, neutralControls, openFork, sharesRoad, stepSim, toResult, type Course, type Role, type SimEvent, type SimState } from "../packages/game-core/src/index";
+import { PLACES, ROLES, RULES, SeatMap, createCourse, createSim, laneToMark, neutralControls, openFork, sharesRoad, stepSim, toResult, type Course, type Role, type SimEvent, type SimState } from "../packages/game-core/src/index";
 
 // SET="jelly.drainPerS=9 score.perfectBounce=50" tries other numbers without editing the rules.
 for (const pair of (process.env.SET ?? "").split(" ").filter(Boolean)) {
@@ -104,6 +105,9 @@ class Person {
           let cost = Math.abs(lane - then.x) * 0.35;
           if (follows && lane !== st.mark! * RULES.road.laneOffset) cost += 2;
           for (const h of ahead(46)) if (Math.abs(h.x - lane) < h.halfWidth + RULES.auto.halfWidth + 0.1) cost += (h.major ? 12 : h.kind === "pothole" ? 6 : h.kind === "water" ? 2 : 0) * (20 / (12 + Math.max(0, h.s - then.s)));
+          const stop = course.stops.find((o) => o.s > then.s && o.s < then.s + 75);
+          // A stall gives jelly back. Whoever has it as their job makes sure to pull in.
+          if (stop && lane * stop.side > 0) cost -= course.objective.kind === "stops" ? 4 : 1;
           for (const d of course.drops) if (d.s > then.s && d.s < then.s + 28 && !st.drops[d.id] && !d.high && sharesRoad(st.branch, d.branch) && Math.abs(d.x - lane) < 1) cost -= 0.45;
           if (cost < best) [best, this.lane] = [cost, lane];
         }
@@ -155,10 +159,10 @@ class Person {
   }
 }
 
-type Row = { score: number; time: number; end: string; stability: number; major: number; minor: number; from: Record<string, number>; actions: Record<Role, number>; blame: Record<string, number> };
+type Row = { score: number; time: number; end: string; stability: number; major: number; minor: number; from: Record<string, number>; actions: Record<Role, number>; blame: Record<string, number>; mission: boolean };
 
-function play(crew: Crew, n: number): Row {
-  const course = createCourse(`bal-${n}`);
+function play(crew: Crew, n: number, place?: string): Row {
+  const course = createCourse(`bal-${n}`, place);
   const st = createSim(course);
   const controls = neutralControls();
   const seats = new SeatMap(true);
@@ -195,12 +199,42 @@ function play(crew: Crew, n: number): Row {
   }
   const r = toResult(course, st);
   from.survive = Math.floor(r.durationMs / 1000) * RULES.score.survivePerSecond;
-  return { score: r.score, time: r.durationMs / 1000, end: r.reason, stability: r.stability, major: r.stats.majorHits, minor: r.stats.minorHits, from, actions, blame };
+  return { score: r.score, time: r.durationMs / 1000, end: r.reason, stability: r.stability, major: r.stats.majorHits, minor: r.stats.minorHits, from, actions, blame, mission: r.objectiveDone };
 }
 
 if (!isMainThread) {
-  const { crew, roads } = workerData as { crew: number; roads: number };
-  parentPort!.postMessage(Array.from({ length: roads }, (_, n) => play(CREWS[crew]!, n)));
+  const { crew, roads, places } = workerData as { crew: number; roads: number; places?: string[] };
+  if (places) parentPort!.postMessage(places.map((p) => Array.from({ length: roads }, (_, n) => play(CREWS[crew]!, n, p))));
+  else parentPort!.postMessage(Array.from({ length: roads }, (_, n) => play(CREWS[crew]!, n)));
+} else if (process.env.PLACES) {
+  const roads = Number(process.argv[2]) || 40;
+  const ids = PLACES.map((p) => p.id);
+  const share = Math.ceil(ids.length / Math.max(2, Math.min(6, availableParallelism() - 4)));
+  const table: Record<string, Record<string, string | number>> = Object.fromEntries(PLACES.map((p) => [p.id, { level: p.difficulty }]));
+  await Promise.all(
+    Array.from({ length: Math.ceil(ids.length / share) }, async (_, k) => {
+      const places = ids.slice(k * share, (k + 1) * share);
+      for (const name of ["first-timers", "regulars"]) {
+        const rows = await new Promise<Row[][]>((resolve, reject) => {
+          const w = new Worker(new URL(import.meta.url), { workerData: { crew: CREWS.findIndex((c) => c.name === name), roads, places }, execArgv: ["--import", "tsx"] });
+          w.once("message", resolve).once("error", reject);
+        });
+        places.forEach((p, i) => {
+          const r = rows[i]!;
+          const part = (f: (x: Row) => boolean) => Math.round((100 * r.filter(f).length) / r.length);
+          Object.assign(table[p]!, { [`${name} arrive %`]: part((x) => x.end === "destination"), [`${name} mission %`]: part((x) => x.mission), [`${name} median`]: r.map((x) => x.score).sort((a, b) => a - b)[r.length >> 1]! });
+        });
+      }
+    }),
+  );
+  console.log(`rules ${RULES.version}, ${roads} roads for each place, synthetic players`);
+  if (process.env.PLACES !== "short") console.table(table);
+  // Every level at a glance, and the missions that are out of reach or a gift.
+  const rows = Object.entries(table);
+  const mean = (level: number, key: string) => Math.round(rows.filter(([, r]) => r.level === level).reduce((a, [, r]) => a + Number(r[key]), 0) / rows.filter(([, r]) => r.level === level).length);
+  console.table(Object.fromEntries([1, 2, 3].map((l) => [`level ${l}`, Object.fromEntries(Object.keys(rows[0]![1]).slice(1).map((k) => [k, mean(l, k)]))])));
+  console.log("hard missions:", rows.filter(([, r]) => Number(r["regulars mission %"]) < 40).map(([id, r]) => `${id} ${r["regulars mission %"]}`).join(", ") || "none");
+  console.log("never for first-timers:", rows.filter(([, r]) => Number(r["first-timers mission %"]) === 0).map(([id]) => id).join(", ") || "none");
 } else {
   const roads = Number(process.argv[2]) || 240;
   const results: Row[][] = [];

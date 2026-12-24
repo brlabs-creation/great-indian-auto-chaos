@@ -14,97 +14,16 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import { C, Model, SURFACES, ball, box, cyl, flatBlob, flower, lump, prism, rod, slab, soft, tube } from "./models/kit.mjs";
+import { city } from "./models/city.mjs";
+import { desert } from "./models/desert.mjs";
+import { blockers, vehicles } from "./models/hazards.mjs";
+import { hills } from "./models/hills.mjs";
+import { dressing, stops } from "./models/roadside.mjs";
+import { south } from "./models/south.mjs";
+import { treats } from "./models/treats.mjs";
+
 const OUT = new URL("../apps/web/public/assets/models/", import.meta.url);
-
-const C = {
-  pink: "#ff3d8b", pinkDeep: "#d81b6c", pinkLight: "#ff7fb2", cream: "#fff1d6", marigold: "#ffb21a", orange: "#ff7a2f",
-  teal: "#12b5a6", tealDeep: "#0b7f7c", ink: "#241547", tyre: "#2b2438", steel: "#b9bfd0", white: "#ffffff", red: "#e8363d",
-  wood: "#a9683a", woodDark: "#74452a", leaf: "#4fae3f", leafLight: "#86cf4d", leafDark: "#2f8748", straw: "#f0c552",
-  stone: "#b7a894", stoneDark: "#8f8172", wall: "#ffe2b0", wallBlue: "#8fd3e8", wallPink: "#ffb3a7", concrete: "#d8d0c4", glass: "#bfeaff",
-};
-
-/* ---------- small modelling kit ---------- */
-
-const SURFACES = {
-  matte: { roughness: 0.82, metalness: 0 },
-  gloss: { roughness: 0.28, metalness: 0.05 },
-  glass: { roughness: 0.08, metalness: 0, alpha: 0.35 },
-};
-
-class Model {
-  constructor(name) {
-    this.name = name;
-    this.parts = {};
-  }
-  add(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], scale = 1, surface = "matte", flat = false, tint } = {}) {
-    let g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-    for (const key of Object.keys(g.attributes)) if (key !== "position" && key !== "normal") g.deleteAttribute(key);
-    const s = Array.isArray(scale) ? scale : [scale, scale, scale];
-    g.applyMatrix4(
-      new THREE.Matrix4().compose(
-        new THREE.Vector3(...at),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)),
-        new THREE.Vector3(...s),
-      ),
-    );
-    if (flat) g.computeVertexNormals();
-    const pos = g.attributes.position;
-    const col = new Float32Array(pos.count * 3);
-    const base = new THREE.Color(color);
-    const other = tint && new THREE.Color(tint.color);
-    const c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      c.copy(base);
-      if (other) c.lerp(other, THREE.MathUtils.clamp((pos.getY(i) - tint.from) / (tint.to - tint.from), 0, 1));
-      c.toArray(col, i * 3);
-    }
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    (this.parts[surface] ??= []).push(g);
-    return this;
-  }
-  /** Adds a copy mirrored across X. */
-  pair(geometry, color, options) {
-    const [x, y, z] = options.at;
-    const [rx, ry, rz] = options.rot ?? [0, 0, 0];
-    return this.add(geometry, color, options).add(geometry, color, { ...options, at: [-x, y, z], rot: [rx, -ry, -rz] });
-  }
-}
-
-const box = (w, h, d, r = 0.05) => (r ? new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)) : new THREE.BoxGeometry(w, h, d));
-const cyl = (r1, r2, h, n = 16) => new THREE.CylinderGeometry(r1, r2, h, n);
-const ball = (r, d = 14) => new THREE.SphereGeometry(r, d, Math.ceil(d * 0.7));
-const lump = (r, detail = 1) => new THREE.IcosahedronGeometry(r, detail);
-const rod = (a, b, r = 0.03, n = 8) => new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b)), 1, r, n);
-const tube = (points, r = 0.03, n = 24) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), n, r, 8);
-/** Extrudes a side profile given as [z, y] points across the width, with soft edges. */
-const slab = (points, width, bevel = 0.05, curve = false) => {
-  const shape = new THREE.Shape();
-  const v = points.map(([z, y]) => new THREE.Vector2(-z, y));
-  if (curve) shape.splineThru([...v, v[0]]);
-  else shape.setFromPoints(v);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 8 });
-  g.translate(0, 0, -(width - bevel * 2) / 2);
-  g.rotateY(Math.PI / 2);
-  return g;
-};
-const blobShape = (radius, seed, wobble = 0.16, n = 22) => {
-  const shape = new THREE.Shape();
-  const pts = Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2;
-    const r = radius * (1 + wobble * Math.sin(a * 3 + seed) + wobble * 0.6 * Math.sin(a * 5 + seed * 2.3));
-    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
-  });
-  shape.setFromPoints(pts);
-  return shape;
-};
-const flatBlob = (radius, seed, wobble) => new THREE.ShapeGeometry(blobShape(radius, seed, wobble)).rotateX(-Math.PI / 2);
-const flower = (m, at, size, petals, core, rotY = 0) => {
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    m.add(cyl(size * 0.36, size * 0.36, 0.03, 12), petals, { at: [at[0] + Math.cos(a) * size * 0.5, at[1] + Math.sin(a) * size * 0.5, at[2]], rot: [Math.PI / 2, rotY, 0] });
-  }
-  m.add(cyl(size * 0.32, size * 0.32, 0.05, 14), core, { at, rot: [Math.PI / 2, rotY, 0] });
-};
 
 /* ---------- the auto ---------- */
 
@@ -309,6 +228,8 @@ function hazards() {
 /* ---------- roadside ---------- */
 
 function roadside() {
+  // Seen from the road, many at a time: small pieces need no rounded edges and large ones only a single step.
+  const box = (w, h, d, r = 0.05) => (r < 0.045 ? new THREE.BoxGeometry(w, h, d) : soft(w, h, d, r));
   const out = [];
   const model = (name) => (out.push(new Model(name)), out.at(-1));
   const shade = (top, from, to) => ({ tint: { color: top, from, to } });
@@ -320,10 +241,10 @@ function roadside() {
   model("tree_tall").add(cyl(0.1, 0.17, 1.4, 8), C.wood, { at: [0, 0.7, 0] })
     .add(lump(1), C.leafDark, { at: [0, 3.0, 0], scale: [0.75, 2.2, 0.75], flat: true, ...shade(C.leaf, 1, 5) });
 
-  const palm = model("palm").add(tube([[0, 0, 0], [0.12, 1.4, 0], [0.4, 2.8, 0.05], [0.85, 4.1, 0.1]], 0.12, 14), C.wood);
+  const palm = model("palm").add(tube([[0, 0, 0], [0.12, 1.4, 0], [0.4, 2.8, 0.05], [0.85, 4.1, 0.1]], 0.12, 7), C.wood);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const leaf = slab([[0, 0], [0.9, 0.34], [1.9, -0.25], [0.9, 0.2]], 0.34, 0.01, true);
+    const leaf = prism([[0, 0], [0.45, 0.24], [0.9, 0.34], [1.45, 0.18], [1.9, -0.25], [1.4, 0.05], [0.9, 0.2], [0.45, 0.14]], 0.34);
     palm.add(leaf, i % 2 ? C.leaf : C.leafDark, { at: [0.88, 4.12, 0.1], rot: [0, a, 0] });
   }
   for (let i = 0; i < 3; i++) palm.add(ball(0.13, 8), C.woodDark, { at: [0.85 + Math.cos(i * 2.1) * 0.18, 3.95, 0.1 + Math.sin(i * 2.1) * 0.18] });
@@ -397,6 +318,7 @@ async function write(file, models) {
   const scene = doc.createScene(file);
   const materials = {};
   let triangles = 0;
+  const each = {};
   for (const model of models) {
     for (const [surface, geometries] of Object.entries(model.parts)) {
       const g = mergeGeometries(geometries);
@@ -408,17 +330,24 @@ async function write(file, models) {
       const name = only ? model.name : `${model.name}:${surface}`;
       scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(prim)));
       triangles += g.attributes.position.count / 3;
+      each[model.name] = (each[model.name] ?? 0) + g.attributes.position.count / 3;
     }
   }
   await MeshoptEncoder.ready;
-  await doc.transform(dedup({ keepUniqueNames: true }), weld(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+  await doc.transform(dedup({ keepUniqueNames: true }), weld(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: "high" }));
   const path = new URL(file, OUT);
   await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder }).write(process.platform === "win32" ? decodeURI(path.pathname.slice(1)) : decodeURI(path.pathname), doc);
   console.log(`${file.padEnd(14)} ${models.length} models  ${triangles} triangles  ${(statSync(path).size / 1024).toFixed(1)} KB`);
+  if (process.argv.includes("--each")) console.log(each);
 }
 
 mkdirSync(OUT, { recursive: true });
-await write("auto.glb", auto());
+await write("auto.glb", [...auto(), ...dressing()]);
 await write("jellies.glb", jellies());
-await write("hazards.glb", hazards());
-await write("roadside.glb", roadside());
+await write("hazards.glb", [...hazards(), ...vehicles(), ...blockers()]);
+await write("roadside.glb", [...roadside(), ...stops()]);
+await write("desert.glb", desert());
+await write("hills.glb", hills());
+await write("south.glb", south());
+await write("city.glb", city());
+await write("treats.glb", treats());

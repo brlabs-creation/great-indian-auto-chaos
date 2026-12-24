@@ -102,7 +102,7 @@ const checks = {
     await host.getByText("Asha (you)").waitFor();
     await host.getByRole("button", { name: "Leave", exact: true }).click();
     await friend.getByText("Host: you").waitFor();
-    await button(friend, /^Driver.*free seat/).waitFor();
+    await button(friend, /^Driver.*Free seat/).waitFor();
   },
 
   async "a seat that cannot be held: autopilot takes over, both sides are told"() {
