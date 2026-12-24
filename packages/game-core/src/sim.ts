@@ -1,7 +1,7 @@
 import { branchOffset, hazardPosition, type Course } from "./course";
 import { clearOneShots, type Controls } from "./inputs";
 import { DT, RULES } from "./rules";
-import { ABILITIES, type AbilityId, type Branch, type EndReason, type Fork, type Hazard, type RunResult, type SimEvent, type SimEventType, type SimState } from "./types";
+import { ABILITIES, type AbilityId, type Branch, type EndReason, type Fork, type Hazard, type Objective, type RunResult, type SimEvent, type SimEventType, type SimState } from "./types";
 
 const R = RULES;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -39,7 +39,12 @@ export function createSim(course: Course): SimState {
     drops: course.drops.map(() => false),
     score: 0,
     surviveSeconds: 0,
+    goal: 0,
     objectiveDone: false,
+    stopIndex: 0,
+    zoneIndex: 0,
+    zoneClean: false,
+    landmarkSeen: false,
     stats: {
       drops: 0,
       minorHits: 0,
@@ -50,6 +55,9 @@ export function createSim(course: Course): SimState {
       riskyRoutes: 0,
       abilitiesUsed: 0,
       shieldBlocks: 0,
+      specials: 0,
+      stops: 0,
+      zones: 0,
       turboHits: 0,
       topSpeed: 0,
       lowestStability: R.jelly.max,
@@ -83,7 +91,9 @@ export function stepSim(course: Course, st: SimState, c: Controls): SimEvent[] {
   const events: SimEvent[] = [];
   const emit = (type: SimEventType, points = 0, extra: Partial<SimEvent> = {}) => {
     st.score = Math.max(0, st.score + points);
-    events.push({ id: st.nextEventId++, type, t: st.elapsed, points, ...extra });
+    const e: SimEvent = { id: st.nextEventId++, type, t: st.elapsed, points, ...extra };
+    events.push(e);
+    if (counts(course.objective, e)) st.goal++;
   };
 
   st.tick++;
@@ -136,7 +146,7 @@ export function stepSim(course: Course, st: SimState, c: Controls): SimEvent[] {
 
   const k = curvatureAt(course, st.s);
   const curveForce = st.speed * st.speed * k;
-  const grip = st.slip > 0 ? R.auto.wetGrip : R.auto.grip;
+  const grip = (st.slip > 0 ? R.auto.wetGrip : R.auto.grip) * course.grip;
   const wantLateral = c.steer * R.auto.maxLateral * clamp(st.speed / 10, 0, 1) - curveForce * R.auto.curvePush;
   const before = st.lateralVelocity;
   st.lateralVelocity += (wantLateral - st.lateralVelocity) * Math.min(1, grip * DT);
@@ -186,7 +196,7 @@ export function stepSim(course: Course, st: SimState, c: Controls): SimEvent[] {
   for (const h of course.hazards) {
     if (h.s > st.s + 12) break;
     if (st.hazards[h.id] !== 0 || h.s < previousS - 20) continue;
-    hazardStep(st, h, shield.active > 0, turbo, emit);
+    hazardStep(course, st, h, shield.active > 0, turbo, emit);
   }
 
   // Jelly drops
@@ -200,9 +210,15 @@ export function stepSim(course: Course, st: SimState, c: Controls): SimEvent[] {
     if (!touched && !pulled) continue;
     st.drops[d.id] = true;
     st.stats.drops++;
-    emit("drop", R.score.drop, { dropId: d.id });
+    if (d.special) {
+      st.stats.specials++;
+      st.stability += R.roadside.specialStability;
+    }
+    emit("drop", d.special ? R.score.special : R.score.drop, { dropId: d.id, ...(d.special && { special: true }) });
     if (st.stats.drops % R.abilities.dropsPerCharge === 0) recharge(st, emit);
   }
+
+  roadsideStep(course, st, tilt, emit);
 
   // Survival points and the crew objective
   const seconds = Math.floor(st.elapsed + 1e-6);
@@ -301,9 +317,9 @@ function navigatorStep(course: Course, st: SimState, c: Controls, emit: Emit): v
   }
 }
 
-function hazardStep(st: SimState, h: Hazard, shielded: boolean, turbo: boolean, emit: Emit): void {
+function hazardStep(course: Course, st: SimState, h: Hazard, shielded: boolean, turbo: boolean, emit: Emit): void {
   const at = hazardPosition(h, st.s);
-  const info = { hazardId: h.id, hazard: h.kind };
+  const info = { hazardId: h.id, hazard: h.kind, ...(h.skin && { skin: h.skin }) };
   if (!sharesRoad(st.branch, h.branch)) {
     if (st.s > h.s) st.hazards[h.id] = 2;
     return;
@@ -311,6 +327,7 @@ function hazardStep(st: SimState, h: Hazard, shielded: boolean, turbo: boolean, 
   const reach = h.halfLength + R.auto.halfLength;
   if (st.s - at > reach) {
     st.hazards[h.id] = 2;
+    if (course.objective.kind === "dodges" && h.skin === course.objective.skin) st.goal++;
     if (h.major) {
       // Judged on the lateral gap as the auto clears the hazard. A pinged hazard counts from any distance.
       const gap = Math.abs(st.x - h.x) - h.halfWidth - R.auto.halfWidth;
@@ -353,6 +370,7 @@ function hazardStep(st: SimState, h: Hazard, shielded: boolean, turbo: boolean, 
   }
 
   st.hazards[h.id] = 1;
+  st.zoneClean = false;
   if (st.hitCooldown > 0) return;
   st.hitCooldown = R.hits.cooldownS;
   if (turbo) st.stats.turboHits++;
@@ -376,14 +394,55 @@ function hazardStep(st: SimState, h: Hazard, shielded: boolean, turbo: boolean, 
   }
 }
 
-export function objectiveProgress(course: Course, st: SimState): number {
-  switch (course.objective.kind) {
+/** Whether an event moves the crew's mission on. Obstacles that were passed are counted where they are passed. */
+function counts(goal: Objective, e: SimEvent): boolean {
+  switch (goal.kind) {
     case "drops":
-      return st.stats.drops;
+      return e.type === "drop";
+    case "specials":
+      return e.type === "drop" && e.special === true;
     case "bounces":
-      return st.stats.perfectBounces;
+      return e.type === "perfect_bounce";
     case "close_calls":
-      return st.stats.closeCalls;
+      return e.type === "avoid_major";
+    case "stops":
+      return e.type === "pit_stop";
+    case "steady":
+      return e.type === "zone_clear";
+    case "dodges":
+      return false;
+  }
+}
+
+export const objectiveProgress = (_course: Course, st: Pick<SimState, "goal">): number => st.goal;
+
+/** Stalls, special stretches and the landmark. */
+function roadsideStep(course: Course, st: SimState, tilt: number, emit: Emit): void {
+  const stop = course.stops[st.stopIndex];
+  if (stop && st.s >= stop.s) {
+    st.stopIndex++;
+    if (st.branch === 0 && st.x * stop.side >= R.roadside.stopOffset) {
+      st.stats.stops++;
+      st.stability = Math.min(R.jelly.max, st.stability + R.roadside.stopStability);
+      emit("pit_stop", R.score.pitStop, { side: stop.side < 0 ? "left" : "right" });
+    }
+  }
+  const zone = course.zones[st.zoneIndex];
+  if (zone && st.s >= zone.from) {
+    if (st.s - st.speed * DT < zone.from) st.zoneClean = true;
+    if (tilt > R.roadside.steadyLean) st.zoneClean = false;
+    if (st.s >= zone.to) {
+      st.zoneIndex++;
+      if (st.zoneClean) {
+        st.stats.zones++;
+        emit("zone_clear", R.score.zone, { zone: zone.kind });
+      }
+      st.zoneClean = false;
+    }
+  }
+  if (!st.landmarkSeen && st.s >= course.landmark) {
+    st.landmarkSeen = true;
+    emit("landmark");
   }
 }
 
@@ -391,7 +450,7 @@ export function toResult(course: Course, st: SimState): RunResult {
   if (!st.finished) throw new Error("The run has not finished yet");
   return {
     seed: course.seed,
-    mapId: R.mapId,
+    mapId: course.placeId,
     rulesVersion: R.version,
     score: st.score,
     durationMs: Math.round(st.elapsed * 1000),

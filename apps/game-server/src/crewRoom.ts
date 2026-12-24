@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { CloseCode, Room, ServerError, matchMaker, type AuthContext, type Client, type MessageContext, type RoomException } from "@colyseus/core";
-import { DT, RULES, type Role } from "@auto-chaos/game-core";
+import { CLASSIC_ID, DT, RULES, isPlace, type Role } from "@auto-chaos/game-core";
 import {
   CLOSE,
   CODE_ALPHABET,
@@ -24,7 +24,7 @@ import {
   type RoomPhase,
 } from "@auto-chaos/shared";
 import { isRude } from "@auto-chaos/shared/moderation";
-import { assignMessage, autofillMessage, claimMessage, createOptions, emptyMessage, inputMessage, joinOptions, lookMessage, readyMessage, renameMessage } from "@auto-chaos/shared/messages";
+import { assignMessage, autofillMessage, claimMessage, createOptions, destinationMessage, emptyMessage, inputMessage, joinOptions, lookMessage, readyMessage, renameMessage } from "@auto-chaos/shared/messages";
 import type { ZodType } from "zod";
 import { env } from "./env";
 import { KeyedLimiter, TokenBucket } from "./limits";
@@ -108,6 +108,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       this.refreshPhase();
       return null;
     }),
+    destination: this.action(destinationMessage, (client, { place }) => this.vote(client.sessionId, place)),
     make_challenge: this.action(emptyMessage, () => this.makeChallenge()),
     start: this.action(emptyMessage, (client) => this.startMatch(client.sessionId)),
     again: this.action(emptyMessage, (client) => this.playAgain(client.sessionId)),
@@ -153,7 +154,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       const found = await website.openChallenge(challengeId);
       if (typeof found === "string") throw new ServerError(found === "challenge_not_found" ? 404 : 503, found);
       if (found.status === "expired" || found.status === "cancelled") throw new ServerError(410, "challenge_over");
-      if (found.rulesetVersion !== RULES.version || found.mapId !== RULES.mapId) throw new ServerError(409, "challenge_rules");
+      if (found.rulesetVersion !== RULES.version || !isPlace(found.mapId)) throw new ServerError(409, "challenge_rules");
       this.challenge = found;
       this.state.challenge = JSON.stringify(found);
     }
@@ -168,7 +169,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     const s = this.state;
     s.phase = "waiting";
     s.hostId = "";
-    s.mapId = RULES.mapId;
+    s.mapId = this.challenge?.mapId ?? options.data.place ?? CLASSIC_ID;
     s.rulesetVersion = RULES.version;
     s.round = 0;
     s.graceSeconds = env.reconnectSeconds;
@@ -178,7 +179,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     this.newRoad(this.challenge?.seed ?? options.data.road);
     this.setFixedTimestep(() => this.tick(), RULES.tickRate);
     track({ name: "room_created", props: { room_id_hash: this.hash, ...(this.challenge ? { challenge_id: this.challenge.id } : {}) }, campaign: this.campaign, device: options.data.device });
-    log.info("room_created", { room: this.hash, challenge: this.challenge?.id, rulesetVersion: RULES.version, mapId: RULES.mapId });
+    log.info("room_created", { room: this.hash, challenge: this.challenge?.id, rulesetVersion: RULES.version, mapId: s.mapId });
   }
 
   private newRoad(requested?: string) {
@@ -232,6 +233,8 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     p.autopilot = false;
     p.graceEndsAt = 0;
     p.ack = -1;
+    // Whoever makes the room with a place in mind has voted for it.
+    p.vote = p.order === 0 && !this.challenge && this.state.mapId !== CLASSIC_ID ? this.state.mapId : "";
     this.state.players.set(client.sessionId, p);
     if (!this.state.hostId) this.state.hostId = client.sessionId;
     if (!this.crewNamed) this.state.crewName = cleanName(`${this.player(this.state.hostId)?.name ?? p.name}'s crew`, CREW_NAME_MAX);
@@ -291,6 +294,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       if (this.state.phase === "playing") this.cover(client.sessionId, p);
     } else this.state.players.delete(client.sessionId);
     if (this.state.hostId === client.sessionId) this.passHost();
+    this.countVotes();
     this.refreshPhase();
     if (this.state.phase === "results") this.resetIfAgreed();
   }
@@ -343,6 +347,32 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     return null;
   }
 
+  /** The host proposes by voting first. The others may agree or ask for another place. */
+  private vote(id: string, place: string): ActionError | null {
+    if (!this.inLobby()) return "wrong_phase";
+    if (this.challenge) return "place_fixed";
+    this.player(id)!.vote = place;
+    track({ name: "destination_voted", props: { map_id: place }, campaign: this.campaign });
+    this.countVotes();
+    return null;
+  }
+
+  /** Most votes wins. With a tie the host decides, and without votes the place stays as it is. */
+  private countVotes() {
+    if (this.challenge || !this.inLobby()) return;
+    const votes = new Map<string, number>();
+    for (const [, p] of this.everyone()) if (p.vote) votes.set(p.vote, (votes.get(p.vote) ?? 0) + 1);
+    const most = Math.max(0, ...votes.values());
+    const best = [...votes].filter(([, n]) => n === most).map(([place]) => place);
+    const host = this.player(this.state.hostId)?.vote || this.state.mapId;
+    const chosen = best.length === 0 || best.includes(host) ? (best.length === 0 ? this.state.mapId : host) : best.includes(this.state.mapId) ? this.state.mapId : best[0]!;
+    if (chosen === this.state.mapId) return;
+    this.state.mapId = chosen;
+    // Everybody agreed to another road, so everybody says yes again.
+    for (const [, p] of this.everyone()) p.ready = false;
+    this.refreshPhase();
+  }
+
   private crewReady() {
     const all = this.everyone();
     const enough = all.length === NET.crewSize || (this.state.autofill && !this.challenge && all.length >= NET.minCrew);
@@ -367,7 +397,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     if (!this.crewReady()) return "crew_not_ready";
     const now = Date.now();
     const seats = Object.fromEntries(this.everyone().map(([playerId, p]) => [p.role, { playerId, name: p.name }])) as Partial<Record<Role, { playerId: string; name: string }>>;
-    this.match = new Match(this.state.seed, seats, now + NET.countdownMs);
+    this.match = new Match(this.state.seed, this.state.mapId, seats, now + NET.countdownMs);
     const sim = new SimSnapshot();
     for (const h of this.match.sim.hazards) sim.hazards.push(h);
     for (const d of this.match.sim.drops) sim.drops.push(Number(d));
@@ -379,7 +409,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     this.setPhase("countdown");
     void this.lock();
     metrics.add("matches_started");
-    log.info("match_started", { room: this.hash, matchId: this.match.id, seed: this.match.seed, ...Match.rules, startAt: this.state.startAt });
+    log.info("match_started", { room: this.hash, matchId: this.match.id, seed: this.match.seed, ...this.match.rules, startAt: this.state.startAt });
     return null;
   }
 
@@ -458,7 +488,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     const { phase } = this.state;
     if (phase === "countdown" && now >= this.state.startAt) {
       this.setPhase("playing");
-      track({ name: "match_started", props: { room_id_hash: this.hash, match_id: this.match!.id, map_id: RULES.mapId, ruleset_version: RULES.version }, campaign: this.campaign });
+      track({ name: "match_started", props: { room_id_hash: this.hash, match_id: this.match!.id, map_id: this.match!.course.placeId, ruleset_version: RULES.version }, campaign: this.campaign });
     }
     else if (phase === "playing") this.play(now);
     else if (phase !== "countdown" && now >= this.state.expiresAt) this.close();
@@ -492,7 +522,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     const draft: MatchRecord = {
       matchId: match.id,
       roomIdHash: this.hash,
-      ...Match.rules,
+      ...match.rules,
       seed: match.seed,
       seedSource: this.seedSource,
       startedAt: this.state.startAt,
@@ -513,7 +543,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     try {
       ({ record } = await finalizer.finalizeMatch(draft, match.inputs));
       metrics.add("matches_finished");
-      log.info("match_finished", { room: this.hash, matchId: match.id, seed: match.seed, ...Match.rules, score: result.score, reason: result.reason, durationMs: result.durationMs, crewStatus: draft.crewStatus, inputs: match.inputs.length, simSeconds: match.sim.tick * DT });
+      log.info("match_finished", { room: this.hash, matchId: match.id, seed: match.seed, ...match.rules, score: result.score, reason: result.reason, durationMs: result.durationMs, crewStatus: draft.crewStatus, inputs: match.inputs.length, simSeconds: match.sim.tick * DT });
     } catch (error) {
       metrics.add("errors");
       log.error("match_not_stored", { matchId: match.id, message: String(error) });

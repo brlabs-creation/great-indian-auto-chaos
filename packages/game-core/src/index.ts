@@ -3,6 +3,7 @@ export * from "./awards";
 export * from "./course";
 export * from "./inputs";
 export * from "./phase";
+export * from "./places";
 export * from "./replay";
 export * from "./rng";
 export * from "./rules";

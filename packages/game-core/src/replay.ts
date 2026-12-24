@@ -7,8 +7,8 @@ import type { Role, RoleInputs, RunResult } from "./types";
 export type LoggedInput = { tick: number; role: Role; input: RoleInputs[Role] };
 
 /** Plays a match again from its road and its input log. An honest record gives the same result. */
-export function replayRun(seed: string, log: readonly LoggedInput[]): RunResult {
-  const course = createCourse(seed);
+export function replayRun(seed: string, log: readonly LoggedInput[], mapId?: string): RunResult {
+  const course = createCourse(seed, mapId);
   const st = createSim(course);
   const controls = neutralControls();
   let next = 0;

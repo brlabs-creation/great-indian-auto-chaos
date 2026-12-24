@@ -3,7 +3,7 @@
  * Bump `version` whenever one of them changes: scores from different versions are not comparable.
  */
 export const RULES = {
-  version: "slice-3",
+  version: "slice-4",
   mapId: "highway-fields",
 
   tickRate: 30,
@@ -74,6 +74,19 @@ export const RULES = {
     fallback: "safe" as const,
   },
 
+  /** What the three levels of a place mean: the gap between rows, and the extra chance that a row blocks two lanes. */
+  difficulty: { 1: { spacing: 1, pairs: 0 }, 2: { spacing: 0.86, pairs: 0.15 }, 3: { spacing: 0.72, pairs: 0.35 } },
+  roadside: {
+    /** Jelly given back by a treat, and by a stall. */
+    specialStability: 1,
+    stopStability: 5,
+    /** How far from the middle the auto must be to get served. */
+    stopOffset: 1.7,
+    /** Leaning more than this in a zone counts as a wobble. */
+    steadyLean: 0.72,
+    treats: 9,
+  },
+
   abilities: {
     shield: { durationS: 6, cooldownS: 12, charges: 3 },
     turbo: { durationS: 3.5, cooldownS: 11, charges: 3, speedFactor: 1.4 },
@@ -85,6 +98,11 @@ export const RULES = {
   score: {
     survivePerSecond: 10,
     drop: 25,
+    /** The treat a place is known for. */
+    special: 50,
+    pitStop: 75,
+    /** For a bridge, market or roundabout without a wobble. */
+    zone: 100,
     riskyShortcut: 150,
     /** For a safe road the Navigator chose. Taking it because nobody decided pays nothing. */
     safeRoad: 75,

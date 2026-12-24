@@ -1,3 +1,5 @@
+import type { ZoneKind } from "./places/types";
+
 export const ROLES = ["driver", "navigator", "jelly_master", "chaos_manager"] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -20,7 +22,10 @@ export type RoleInputs = {
 };
 
 export type HazardKind = "pothole" | "breaker" | "water" | "barrier" | "traffic";
-export type VehicleKind = "truck" | "tractor" | "car";
+/** A stretch of road with a rule of its own: cross it without a wobble and without a hit. */
+export type Zone = { kind: ZoneKind; from: number; to: number };
+/** A stall beside the road. The outer lane on its side is close enough to be served. */
+export type Stop = { s: number; side: -1 | 1 };
 
 export type Hazard = {
   id: number;
@@ -34,15 +39,18 @@ export type Hazard = {
   major: boolean;
   /** Traffic only: how fast the gap closes. Below 1 it drives our way, above 1 it is oncoming. */
   closing: number;
-  vehicle?: VehicleKind;
+  /** The local shape of this obstacle, such as "camel". It says nothing about its size. */
+  skin?: string;
+  /** Something that crosses the road starts this many metres to the side, and is in its lane when the auto arrives. */
+  cross?: number;
 };
 
-export type Drop = { id: number; s: number; x: number; branch: Branch; high: boolean };
+export type Drop = { id: number; s: number; x: number; branch: Branch; high: boolean; /** The treat this place is known for. */ special?: true };
 
 export type Fork = { id: number; start: number; end: number; risky: Side };
 
-export type ObjectiveKind = "drops" | "bounces" | "close_calls";
-export type Objective = { kind: ObjectiveKind; target: number };
+export type ObjectiveKind = "drops" | "bounces" | "close_calls" | "specials" | "dodges" | "stops" | "steady";
+export type Objective = { kind: ObjectiveKind; target: number; name: string; skin?: string };
 
 export type EndReason = "destination" | "jelly_ejected" | "time_up";
 
@@ -69,6 +77,9 @@ export type SimEventType =
   | "ability_on"
   | "ability_off"
   | "ability_denied"
+  | "pit_stop"
+  | "zone_clear"
+  | "landmark"
   | "objective"
   | "finish";
 
@@ -80,6 +91,9 @@ export type SimEvent = {
   hazardId?: number;
   dropId?: number;
   hazard?: HazardKind;
+  skin?: string;
+  special?: true;
+  zone?: ZoneKind;
   ability?: AbilityId;
   side?: Side;
   risky?: boolean;
@@ -106,6 +120,10 @@ export type RunStats = {
   riskyRoutes: number;
   abilitiesUsed: number;
   shieldBlocks: number;
+  /** Local treats among the drops. */
+  specials: number;
+  stops: number;
+  zones: number;
   turboHits: number;
   topSpeed: number;
   lowestStability: number;
@@ -145,7 +163,15 @@ export type SimState = {
   drops: boolean[];
   score: number;
   surviveSeconds: number;
+  /** How far the crew is with its mission. */
+  goal: number;
   objectiveDone: boolean;
+  /** Next stop, zone and landmark. */
+  stopIndex: number;
+  zoneIndex: number;
+  /** True while the current zone has gone without a wobble or a hit. */
+  zoneClean: boolean;
+  landmarkSeen: boolean;
   stats: RunStats;
   finished: EndReason | null;
   nextEventId: number;

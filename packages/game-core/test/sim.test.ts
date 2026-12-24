@@ -109,7 +109,7 @@ describe("scoring", () => {
   });
 
   it("completes the crew objective once", () => {
-    const course = { ...emptyCourse(), objective: { kind: "drops" as const, target: 2 }, drops: [30, 34, 38].map((s, id) => ({ id, s, x: 0, branch: 0 as const, high: false })) };
+    const course = { ...emptyCourse(), objective: { kind: "drops" as const, target: 2, name: "Test" }, drops: [30, 34, 38].map((s, id) => ({ id, s, x: 0, branch: 0 as const, high: false })) };
     const { events } = run(course, past(60));
     expect(events.filter((e) => e.type === "objective").map((e) => e.points)).toEqual([S.objective]);
   });

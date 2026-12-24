@@ -7,7 +7,9 @@ export function emptyCourse(hazards: Partial<Hazard>[] = []): Course {
     ...base,
     forks: [],
     drops: [],
-    objective: { kind: "drops", target: 9999 },
+    zones: [],
+    stops: [],
+    objective: { kind: "drops", target: 9999, name: "Test" },
     curvature: new Float32Array(base.curvature.length),
     hazards: hazards.map((h, id) => ({ id, kind: "barrier", s: 60, x: 0, branch: 0, halfWidth: 1.2, halfLength: 0.35, major: true, closing: 1, ...h })),
   };

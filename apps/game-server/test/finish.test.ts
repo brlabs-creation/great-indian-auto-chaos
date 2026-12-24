@@ -32,7 +32,7 @@ describe.concurrent("finishing", () => {
     expect(record.result.score).toBe(players[3]!.state.sim.score);
     expect(record.crew.map((c) => c.role).sort()).toEqual(["chaos_manager", "driver", "jelly_master", "navigator"]);
     // The score can be proved from the inputs alone.
-    expect(replayRun(record.seed, store.inputs.get(id)!)).toEqual(record.result);
+    expect(replayRun(record.seed, store.inputs.get(id)!, record.mapId)).toEqual(record.result);
     expect(told).toHaveLength(1);
 
     // A later request with a better score changes nothing.
@@ -63,7 +63,7 @@ describe.concurrent("finishing", () => {
     const record = players[0]!.record!;
     expect(record.crewStatus).toBe("assisted");
     expect(record.crew.find((c) => c.role === "driver")!.autopilotTicks).toBeGreaterThan(0);
-    expect(replayRun(record.seed, store.inputs.get(record.matchId)!)).toEqual(record.result);
+    expect(replayRun(record.seed, store.inputs.get(record.matchId)!, record.mapId)).toEqual(record.result);
     const id = players[0]!.room.roomId;
     serverRoom(server, id).state.expiresAt = 0;
     await until("closed", () => !serverRoom(server, id));

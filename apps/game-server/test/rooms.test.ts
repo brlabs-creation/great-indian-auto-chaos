@@ -26,10 +26,10 @@ describe("the room limit", () => {
     env.maxRooms = metrics.rooms + 1;
     // A challenge room has to ask the website first. That is when a second room could slip in.
     website.openChallenge = async () => {
-      await wait(150);
+      await wait(900);
       return "challenge_not_found";
     };
-    const [first, second] = await Promise.all([post("create", ROOM_NAME, { challenge: "A".repeat(22) }), wait(40).then(() => post("create"))]);
+    const [first, second] = await Promise.all([post("create", ROOM_NAME, { challenge: "A".repeat(22) }), wait(200).then(() => post("create"))]);
     expect(first).not.toBe(200);
     expect(second).toBe(503);
     const replies = await Promise.all([post("create"), post("create"), post("create")]);

@@ -38,12 +38,13 @@ export class Match {
 
   constructor(
     readonly seed: string,
+    readonly mapId: string,
     /** Seats without a player belong to autopilot from the first tick. */
     players: Partial<Record<Role, { playerId: string; name: string }>>,
     /** When the auto starts moving. Nobody can send controls before that, so silence counts from here. */
     startAt: number,
   ) {
-    this.course = createCourse(seed);
+    this.course = createCourse(seed, mapId);
     this.sim = createSim(this.course);
     this.crew = Object.fromEntries(ROLES.map((r) => [r, { name: players[r]?.name ?? "Autopilot", ...(!players[r] && { empty: true }), reconnects: 0, autopilotTicks: 0, heardAt: startAt }])) as Record<Role, Seat>;
     for (const role of ROLES) this.seats.claim(role, players[role]?.playerId ?? `${AUTOPILOT}:${role}`);
@@ -135,7 +136,7 @@ export class Match {
     const s = this.sim.stats;
     const stats: Record<Role, Record<string, number>> = {
       driver: { minorHits: s.minorHits, majorHits: s.majorHits, closeCalls: s.closeCalls, topSpeed: Math.round(s.topSpeed * 10) / 10 },
-      navigator: { pings: s.pings, riskyRoutes: s.riskyRoutes },
+      navigator: { pings: s.pings, riskyRoutes: s.riskyRoutes, stops: s.stops },
       jelly_master: { perfectBounces: s.perfectBounces, lowestStability: Math.round(s.lowestStability), stability: Math.round(this.sim.stability) },
       chaos_manager: { abilitiesUsed: s.abilitiesUsed, shieldBlocks: s.shieldBlocks, turboHits: s.turboHits },
     };
@@ -145,5 +146,7 @@ export class Match {
     });
   }
 
-  static readonly rules = { rulesetVersion: RULES.version, mapId: RULES.mapId };
+  get rules() {
+    return { rulesetVersion: RULES.version, mapId: this.course.placeId };
+  }
 }

@@ -57,7 +57,7 @@ export function freeName(name: string, taken: readonly string[]): string {
 export const CLOSE = { roomExpired: 4011, serverError: 4012 } as const;
 
 /** Why the server said no to a lobby action. */
-export type ActionError = "bad_payload" | "rate_limited" | "wrong_phase" | "not_host" | "role_taken" | "no_role" | "crew_not_ready" | "needs_four" | "unknown_player" | "rude_name" | "not_counted" | "no_score" | "switched_off" | "unavailable";
+export type ActionError = "bad_payload" | "rate_limited" | "wrong_phase" | "not_host" | "role_taken" | "no_role" | "crew_not_ready" | "needs_four" | "unknown_player" | "rude_name" | "not_counted" | "no_score" | "switched_off" | "place_fixed" | "unavailable";
 
 /** Why a room could not be created or joined. */
 export type JoinError = "not_found" | "full" | "playing" | "too_many_requests" | "server_full" | "unreachable" | ChallengeError;

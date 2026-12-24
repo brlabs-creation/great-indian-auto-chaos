@@ -16,6 +16,9 @@ const Stats = schema(
     riskyRoutes: t.uint8(),
     abilitiesUsed: t.uint8(),
     shieldBlocks: t.uint8(),
+    specials: t.uint8(),
+    stops: t.uint8(),
+    zones: t.uint8(),
     turboHits: t.uint16(),
     topSpeed: t.float32(),
     lowestStability: t.float32(),
@@ -56,6 +59,11 @@ export const SimSnapshot = schema(
     pinged: t.array("uint16"),
     score: t.uint32(),
     surviveSeconds: t.uint8(),
+    goal: t.uint16(),
+    stopIndex: t.uint8(),
+    zoneIndex: t.uint8(),
+    zoneClean: t.boolean(),
+    landmarkSeen: t.boolean(),
     objectiveDone: t.boolean(),
     stats: Stats,
     finished: t.string(),
@@ -82,6 +90,8 @@ export const Player = schema(
     /** Last input sequence number the server used. */
     ack: t.int32(),
     order: t.uint16(),
+    /** Where this player wants to drive. Empty until they choose. */
+    vote: t.string(),
   },
   "Player",
 );
@@ -104,6 +114,7 @@ export const CrewState = schema(
     saved: t.string(),
     /** The challenge made from this crew's own result. */
     madeChallenge: t.string(),
+    /** Where the next run is: the place with the most votes. */
     mapId: t.string(),
     rulesetVersion: t.string(),
     matchId: t.string(),
@@ -122,7 +133,7 @@ export const CrewState = schema(
 export type CrewState = SchemaType<typeof CrewState>;
 
 const NO_MARK = 2;
-const NUMBERS = ["tick", "s", "x", "lateralVelocity", "speed", "lean", "leanVelocity", "stability", "air", "bounceCooldown", "streak", "markUntil", "markCooldown", "hitCooldown", "slip", "forkIndex", "pingCooldown", "score", "surviveSeconds"] as const;
+const NUMBERS = ["tick", "s", "x", "lateralVelocity", "speed", "lean", "leanVelocity", "stability", "air", "bounceCooldown", "streak", "markUntil", "markCooldown", "hitCooldown", "slip", "forkIndex", "pingCooldown", "score", "surviveSeconds", "goal", "stopIndex", "zoneIndex"] as const;
 
 /** Copies the running simulation into the synced state. Unchanged values cost nothing on the wire. */
 export function writeSim(out: SimSnapshot, st: Readonly<SimState>, controls: Readonly<Controls>): void {
@@ -132,6 +143,8 @@ export function writeSim(out: SimSnapshot, st: Readonly<SimState>, controls: Rea
   out.mark = st.mark ?? NO_MARK;
   out.selectedAbility = st.selectedAbility;
   out.objectiveDone = st.objectiveDone;
+  out.zoneClean = st.zoneClean;
+  out.landmarkSeen = st.landmarkSeen;
   out.finished = st.finished ?? "";
   out.steer = controls.steer;
   out.brake = controls.brake;
@@ -153,6 +166,8 @@ export function readSim(course: Course, from: SimSnapshot, dt: number): { state:
   state.mark = from.mark === NO_MARK ? null : (from.mark as Lane);
   state.selectedAbility = (from.selectedAbility || "shield") as AbilityId;
   state.objectiveDone = from.objectiveDone;
+  state.zoneClean = from.zoneClean;
+  state.landmarkSeen = from.landmarkSeen;
   state.finished = (from.finished || null) as EndReason | null;
   for (const id of ABILITIES) state.abilities[id] = { charges: from[id].charges, cooldown: from[id].cooldown, active: from[id].active, used: from[id].used };
   for (const key of Object.keys(state.stats) as (keyof SimState["stats"])[]) state.stats[key] = from.stats[key];
