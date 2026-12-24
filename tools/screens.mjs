@@ -11,7 +11,7 @@ import { chromium, webkit } from "playwright";
 const { BASE_URL: BASE = "http://localhost:3000", SHOTS = "test-results/screens", AXE, ENGINE } = process.env;
 await mkdir(SHOTS, { recursive: true });
 const axe = AXE ? await readFile(AXE, "utf8") : null;
-const SIZES = { laptop: [1366, 768], phone: [390, 844], small: [360, 640], wide: [844, 390], tiny: [667, 375], tablet: [1024, 768] };
+const SIZES = { laptop: [1440, 900], phone: [390, 844], small: [360, 640], wide: [844, 390], tiny: [667, 375], tablet: [1024, 768] };
 const ROLES = ["Driver", "Navigator", "Jelly Master", "Chaos Manager"];
 const browser = ENGINE === "webkit" ? await webkit.launch() : await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist"] });
 const report = [];
