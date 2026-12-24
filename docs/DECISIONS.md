@@ -49,3 +49,14 @@ Deviations from the PRD, Tech Stack and Mega Prompt 1, and why.
 | 33 | No shadcn, Radix or Motion components. | The registries were searched again. Nothing fitted the painted-sign look, and native elements cover the rest. |
 | 34 | Rules `slice-2`: crashes cost 24 jelly instead of 27, a pinged hazard hurts 40% less, tilting drains slower, a perfect bounce pays 50. | Synthetic first-timers lost 78% of runs and the Navigator did not help safety. Numbers in `docs/audits/2-gameplay.md`. |
 | 35 | At most 100 rooms for each server process. | 200 rooms filled a CPU core on the development laptop. |
+
+## Fix Prompt 1: correct, fast, fair
+
+| # | Decision | Reason |
+| --- | --- | --- |
+| 36 | Phones have a quality tier of their own ("Balanced"): light scenery, no effects, a real shadow for the auto, sharpness from 1.5. | A touch screen does not mean a slow device. The old rule gave every phone the blurriest picture. |
+| 37 | Sharpness moves both ways between 0.75 and 2. A step up that fails is tried again later and later. | The picture never flickers between two levels. |
+| 38 | A device that cannot hold 45 frames a second gets an even 30. | An even rate looks calmer than one that swings between 25 and 50. |
+| 39 | A manual quality choice pins how much is drawn. "Best looking" pins the sharpness too. The lighter choices still adapt sharpness. | People who choose them want a smooth game. |
+| 40 | The menu does not wait for the 3D scene. A laptop builds the scene when it has time, a phone from the first touch. | Someone who only looks at the menu pays no data or battery for 3D. If you start early, a bar shows the parts that have really arrived. |
+| 41 | "I am ready" waits for the 3D scene. | Nobody should be put on the road before they can see it. |

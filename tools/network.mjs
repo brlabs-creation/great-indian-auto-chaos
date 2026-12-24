@@ -122,6 +122,8 @@ const checks = {
     await host.getByRole("group", { name: /controls/ }).first().waitFor({ timeout: 10000 });
     // Slowly, so the run lasts longer than a lost seat is held.
     await host.keyboard.down("ArrowDown");
+    // Someone who drops out during the countdown sends everyone back to the lobby, so wait for the road.
+    await host.waitForTimeout(4000);
     const lost = pages[2];
     await lost.context().setOffline(true);
     await lost.evaluate(() => window.__dropSocket());

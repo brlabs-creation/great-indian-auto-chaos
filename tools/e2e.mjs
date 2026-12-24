@@ -4,15 +4,19 @@
  * Set BASE_URL to test another address. Uses the installed Chrome. Four checks run side by side.
  */
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { chromium } from "playwright";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const LANDSCAPE = { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist"] });
 const problems = [];
+/** The browser windows of the check that is running. They close with it, so finished games do not slow down the next ones. */
+const windows = new AsyncLocalStorage();
 
 async function open(options = {}, { path = "/play?road=CHAOS&dev=1", init, ready = "Pick your seat" } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...options });
+  windows.getStore().push(context);
   const page = await context.newPage();
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
   page.on("pageerror", (e) => problems.push(e.message));
@@ -37,8 +41,8 @@ async function telemetry(page) {
 }
 
 /** Waits for the auto to get somewhere, however slow the test machine is. */
-async function until(page, condition) {
-  for (let i = 0; i < 12; i++) {
+async function until(page, condition, tries = 12) {
+  for (let i = 0; i < tries; i++) {
     const now = await telemetry(page);
     if (condition(now)) return now;
   }
@@ -81,6 +85,26 @@ const checks = {
     assert.equal(after.s, before.s);
     await page.getByRole("button", { name: "Keep going" }).click();
     await until(page, (t) => t.s > after.s);
+  },
+
+  async "starting before the 3D scene is ready shows real progress, then plays"() {
+    const page = await open({}, {
+      init: () => {
+        // Shaders stay "not ready" for a while, so the start always comes too early.
+        const real = WebGL2RenderingContext.prototype.getProgramParameter;
+        const from = performance.now();
+        WebGL2RenderingContext.prototype.getProgramParameter = function (program, name) {
+          return name === 0x91b1 && performance.now() - from < 5000 ? false : real.call(this, program, name);
+        };
+      },
+    });
+    await page.getByText("Driver", { exact: true }).click();
+    await page.getByRole("button", { name: "Start the auto" }).click();
+    const bar = page.getByRole("progressbar", { name: "Loading" });
+    await bar.waitFor();
+    assert.ok(+(await bar.getAttribute("aria-valuenow")) < 100);
+    await page.locator("summary").click();
+    await until(page, (t) => t.s > 0, 30);
   },
 
   async "a seat rejects inputs that belong to other roles"() {
@@ -194,12 +218,15 @@ async function worker() {
   for (let next = queue.shift(); next; next = queue.shift()) {
     const [name, run] = next;
     const at = Date.now();
+    const mine = [];
     try {
-      await run();
+      await windows.run(mine, run);
       console.log(`ok    ${name} (${((Date.now() - at) / 1000).toFixed(0)} s)`);
     } catch (error) {
       failed++;
       console.log(`FAIL  ${name}\n      ${error.message.split("\n").slice(0, 12).join("\n      ")}`);
+    } finally {
+      await Promise.all(mine.map((context) => context.close()));
     }
   }
 }

@@ -1,18 +1,20 @@
 "use client";
 
-import { Environment as Surroundings, Lightformer } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ROLES, type Role } from "@auto-chaos/game-core";
 import type { Environment, Look } from "@auto-chaos/shared";
-import { Suspense, lazy, useEffect, useMemo, useRef } from "react";
-import { BackSide, Color, NeutralToneMapping, PCFShadowMap, type DirectionalLight, type Mesh, type PerspectiveCamera } from "three";
+import { Suspense, lazy, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { BackSide, Color, HalfFloatType, NeutralToneMapping, PCFShadowMap, WebGLRenderTarget, WebGLRenderer, type DirectionalLight, type Mesh, type PerspectiveCamera } from "three";
 import { director } from "../director";
 import { useOnline } from "../online/store";
-import { useGame } from "../store";
-import { useModelLibrary } from "./assets";
+import { useGame, type Tier } from "../store";
+import { loadModels } from "./assets";
+import { Governor } from "./governor";
+import { reflections } from "./surroundings";
 import { GameWorld } from "./world";
 
-const Effects = lazy(() => import("./Effects"));
+const loadEffects = () => import("./Effects");
+const Effects = lazy(loadEffects);
 
 const SUN = [26, 38, 16] as const;
 
@@ -61,14 +63,40 @@ function Sky({ colors }: { colors: (typeof PALETTE)[Environment] }) {
   );
 }
 
-function World() {
-  const models = useModelLibrary();
+const COMPILE_WAIT_MS = 2500;
+
+/** One entry per tier: what casts a shadow, how many pixels the shadow map has, and how many metres it covers to each side and in depth. */
+const SHADOWS: Record<Tier, { kind: "all" | "auto" | "none"; size: number; reach: number; depth: number }> = {
+  high: { kind: "all", size: 2048, reach: 27, depth: 110 },
+  medium: { kind: "auto", size: 512, reach: 4.2, depth: 110 },
+  // Reaches nothing, so nothing is drawn into it.
+  low: { kind: "none", size: 16, reach: 1, depth: 4.1 },
+};
+
+function Reflections({ sky }: { sky: string }) {
+  const get = useThree((s) => s.get);
+  useLayoutEffect(() => {
+    const { gl, scene } = get();
+    const made = reflections(gl, sky);
+    scene.environment = made.texture;
+    return () => {
+      scene.environment = null;
+      made.dispose();
+    };
+  }, [get, sky]);
+  return null;
+}
+
+/** Builds the world for the current road. `onCompiled` is called once, when every shader is ready and drawing cannot stall. */
+function World({ onCompiled }: { onCompiled: () => void }) {
+  const models = use(loadModels((name) => director.progress(name)));
   const runId = useGame((s) => s.runId);
   const tier = useGame((s) => s.tier);
   const sun = useRef<DirectionalLight>(null);
   const live = useRef<GameWorld | null>(null);
+  const compiling = useRef<Promise<void> | null>(null);
   const frames = useRef(0);
-  const { scene } = useThree();
+  const { scene, gl, camera } = useThree();
   const colors = PALETTE[useGame((s) => s.environment)];
   const room = useOnline((s) => s.room);
   const mode = useGame((s) => s.mode);
@@ -81,21 +109,37 @@ function World() {
   useEffect(() => {
     const session = director.session;
     if (!session) return;
-    const world = new GameWorld(session.course, models, { density: useGame.getState().tier === "high" ? 1 : 0.6 });
+    const tier = useGame.getState().tier;
+    const world = new GameWorld(session.course, models, { density: tier === "high" ? 1 : 0.6 });
+    world.setShadows(SHADOWS[tier].kind);
     live.current = world;
     scene.add(world.group);
+    if (!compiling.current) {
+      // With effects the scene is drawn into a buffer first, and that needs its own version of each shader.
+      const buffer = tier === "high" ? new WebGLRenderTarget(1, 1, { type: HalfFloatType }) : null;
+      gl.setRenderTarget(buffer);
+      // A busy graphics chip can be very late to say that it is done. Then drawing starts anyway, at the price of one long frame.
+      const done = Promise.race([gl.compileAsync(scene, camera), new Promise((resolve) => setTimeout(resolve, COMPILE_WAIT_MS))]);
+      gl.setRenderTarget(null);
+      compiling.current = Promise.all([done, buffer && loadEffects()]).then(() => {
+        buffer?.dispose();
+        director.progress("graphics");
+        onCompiled();
+      });
+    }
     return () => {
       scene.remove(world.group);
-      world.dispose();
       live.current = null;
+      // Three.js waits forever for shaders that are thrown away while they compile, for example when someone starts early.
+      void compiling.current?.then(() => world.dispose());
     };
-  }, [models, runId, scene]);
+  }, [models, runId, scene, gl, camera, onCompiled]);
 
   useFrame(({ camera }, delta) => {
     const events = director.tick(delta);
     const world = live.current;
     if (!world || !director.session) return;
-    world.setRealShadows(tier === "high");
+    world.setShadows(SHADOWS[tier].kind);
     world.wear(looks.current);
     const { phase, calm } = useGame.getState();
     const paused = phase === "paused";
@@ -105,59 +149,115 @@ function World() {
       sun.current.target.position.copy(world.focus);
       sun.current.target.updateMatrixWorld();
     }
-    // Leave the loading screen only after the scene has really been drawn.
-    if (++frames.current === 3) void document.fonts.ready.then(() => director.loaded());
+    // Show the scene only after it has really been drawn.
+    if (frames.current < 3 && ++frames.current === 3) director.progress("first frame");
   });
 
+  const { kind, size, reach, depth } = SHADOWS[tier];
+  // Taking the shadow light away in the middle of a run would rebuild every shader and freeze the picture, so it stays, empty.
+  const [shadowed] = useState(kind !== "none");
   return (
-    <directionalLight ref={sun} intensity={colors.sunPower} color={colors.sun} castShadow={tier === "high"} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
-      <orthographicCamera attach="shadow-camera" args={[-24, 24, 30, -30, 4, 110]} />
+    <directionalLight key={kind} ref={sun} intensity={colors.sunPower} color={colors.sun} castShadow={shadowed || kind !== "none"} shadow-mapSize={[size, size]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
+      <orthographicCamera attach="shadow-camera" args={[-reach, reach, reach, -reach, 4, depth]} />
     </directionalLight>
   );
 }
 
-/** Measures real frame times and steps quality down once if the device cannot keep up. */
-function FrameMonitor() {
-  const setDpr = useThree((s) => s.setDpr);
-  const box = useRef({ frames: 0, time: 0, worst: 0, slow: 0, dpr: 0 });
-  useFrame(({ gl }, delta) => {
-    const b = box.current;
-    const { calls, triangles } = gl.info.render;
-    gl.info.reset();
-    if (delta > 0.5) return;
-    b.frames++;
-    b.time += delta;
-    b.worst = Math.max(b.worst, delta);
-    if (b.time < 1) return;
-    const fps = b.frames / b.time;
-    Object.assign(director.perf, { fps, worstMs: b.worst * 1000, calls, triangles });
-    const { phase, quality, tier } = useGame.getState();
-    b.slow = phase === "playing" && fps < 45 ? b.slow + 1 : 0;
-    if (b.slow >= 3 && quality === "auto") {
-      b.slow = 0;
-      if (tier === "high") useGame.setState({ tier: "low" });
-      else if (b.dpr !== 0.75) setDpr((b.dpr = b.dpr === 1 ? 0.75 : 1));
-    }
-    b.frames = b.time = b.worst = 0;
-  });
+/**
+ * Asks for frames, measures them, and lets the governor choose between sharper, lighter and an even 30 a second.
+ * It starts when the shaders are ready, so the page stays responsive until then.
+ */
+function Loop({ running, setSharpness }: { running: boolean; setSharpness: (dpr: number) => void }) {
+  const get = useThree((s) => s.get);
+  const gl = useThree((s) => s.gl);
+  const dpr = useThree((s) => s.viewport.dpr);
+  const quality = useGame((s) => s.quality);
+  const governor = useRef<Governor | null>(null);
+
+  useEffect(() => {
+    const g = new Governor(useGame.getState().tier, Math.max(1, window.devicePixelRatio), quality !== "auto");
+    governor.current = g;
+    setSharpness(g.pace.sharpness);
+  }, [quality, setSharpness]);
+
+  useEffect(() => {
+    if (!running) return;
+    const { clock } = get();
+    let request = 0;
+    let last = performance.now();
+    clock.elapsedTime = last / 1000;
+    const second = { frames: 0, time: 0, worst: 0, work: 0 };
+    const frame = (now: number) => {
+      request = requestAnimationFrame(frame);
+      const gap = now - last;
+      // Every second, third or fourth screen refresh, so that frames come evenly spaced.
+      if (gap <= 0 || (governor.current?.pace.even && gap < 30)) return;
+      last = now;
+      const began = performance.now();
+      get().advance(now / 1000);
+      const { calls, triangles } = gl.info.render;
+      gl.info.reset();
+      // A long gap is a hidden tab, not a slow device.
+      if (gap > 500) return;
+      second.frames++;
+      director.perf.gaps.push(gap);
+      if (director.perf.gaps.length > 1200) director.perf.gaps.shift();
+      second.time += gap;
+      second.worst = Math.max(second.worst, gap);
+      second.work += performance.now() - began;
+      if (second.time < 1000) return;
+      const fps = (second.frames * 1000) / second.time;
+      const work = second.work / second.frames;
+      const { phase } = useGame.getState();
+      if (phase === "playing" && governor.current?.measure(fps, work)) {
+        const { tier, sharpness } = governor.current.pace;
+        useGame.setState({ tier });
+        setSharpness(sharpness);
+      }
+      Object.assign(director.perf, { fps, worstMs: second.worst, workMs: work, calls, triangles, sharpness: gl.getPixelRatio(), even: governor.current?.pace.even ?? false });
+      Object.assign(second, { frames: 0, time: 0, worst: 0, work: 0 });
+    };
+    request = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(request);
+  }, [running, get, gl, setSharpness]);
+
+  // Changing the sharpness clears the canvas. Draw it again before anyone sees that.
+  useLayoutEffect(() => {
+    if (running) get().advance(get().clock.elapsedTime);
+  }, [dpr, running, get]);
   return null;
 }
 
 export default function GameCanvas() {
   const tier = useGame((s) => s.tier);
-  const high = tier === "high";
+  const ready = useGame((s) => s.ready);
   const colors = PALETTE[useGame((s) => s.environment)];
+  const [compiled, setCompiled] = useState(false);
+  const [sharpness, setSharpness] = useState(1);
+  const onCompiled = useCallback(() => setCompiled(true), []);
+  useEffect(() => director.progress("code"), []);
   return (
     <Canvas
-      className="!absolute inset-0"
+      className={`!absolute inset-0 transition-opacity duration-500 ${ready ? "" : "opacity-0"}`}
       style={{ touchAction: "none" }}
+      frameloop="never"
       shadows={{ type: PCFShadowMap }}
-      dpr={high ? [1, 1.75] : [1, 1.25]}
-      gl={{ antialias: true, powerPreference: "high-performance", toneMapping: NeutralToneMapping }}
+      dpr={sharpness}
+      gl={(defaults) => {
+        const context = (defaults.canvas as HTMLCanvasElement).getContext("webgl2", { alpha: true, antialias: true, powerPreference: "high-performance" });
+        if (!context) {
+          director.fail("unsupported");
+          throw new Error("WebGL 2 is not available");
+        }
+        const gl = new WebGLRenderer({ ...defaults, context, antialias: true, powerPreference: "high-performance" });
+        gl.toneMapping = NeutralToneMapping;
+        // The loop resets the counters, because post-processing draws several passes per frame.
+        gl.info.autoReset = false;
+        return gl;
+      }}
       camera={{ fov: 46, near: 0.3, far: 600, position: [4, 3, 7] }}
       onCreated={({ gl }) => {
-        // FrameMonitor resets the counters, because post-processing draws several passes per frame.
-        gl.info.autoReset = false;
+        gl.toneMapping = NeutralToneMapping;
         const el = gl.domElement;
         el.setAttribute("aria-hidden", "true");
         el.addEventListener("webglcontextlost", (e) => {
@@ -171,21 +271,16 @@ export default function GameCanvas() {
       <fog attach="fog" args={[colors.haze, 95, 245]} />
       <hemisphereLight args={[colors.air, colors.ground, 0.75]} />
       <Sky colors={colors} />
-      <Surroundings resolution={64} frames={1}>
-        <color attach="background" args={[colors.glow]} />
-        <Lightformer intensity={3} color="#fff4dd" position={[4, 5, 3]} scale={[4, 3, 1]} />
-        <Lightformer intensity={1.4} color="#ffffff" position={[-5, 3, 2]} scale={[2, 5, 1]} />
-        <Lightformer intensity={0.8} color="#e8b777" position={[0, -4, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
-      </Surroundings>
+      <Reflections sky={colors.glow} />
       <Suspense fallback={null}>
-        <World />
+        <World onCompiled={onCompiled} />
       </Suspense>
-      {high && (
+      {tier === "high" && (
         <Suspense fallback={null}>
           <Effects />
         </Suspense>
       )}
-      <FrameMonitor />
+      <Loop running={compiled} setSharpness={setSharpness} />
     </Canvas>
   );
 }

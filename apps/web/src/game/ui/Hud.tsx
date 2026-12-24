@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu, Pause, Volume2, VolumeX } from "lucide-react";
+import { memo } from "react";
 import { director } from "../director";
 import { useGame, type Hud as HudState } from "../store";
 import { useOnline } from "../online/store";
@@ -52,6 +53,21 @@ function RoutePrompt({ fork, mine }: { fork: NonNullable<HudState["fork"]>; mine
   );
 }
 
+const Corner = memo(function Corner({ muted, online }: { muted: boolean; online: boolean }) {
+  return (
+    <div className="pointer-events-auto flex gap-2 portrait:flex-col portrait:gap-3">
+      <button type="button" className="btn px-3! text-sm!" aria-pressed={muted} onClick={() => director.set({ muted: !muted })}>
+        {muted ? <VolumeX aria-hidden="true" className="size-5" /> : <Volume2 aria-hidden="true" className="size-5" />}
+        {muted ? "Muted" : "Sound"}
+      </button>
+      <button type="button" className="btn px-3! text-sm!" onClick={() => director.togglePause()}>
+        {online ? <Menu aria-hidden="true" className="size-5" /> : <Pause aria-hidden="true" className="size-5" />}
+        {online ? "Menu" : "Pause"}
+      </button>
+    </div>
+  );
+});
+
 export function Hud() {
   const hud = useGame((s) => s.hud);
   const mode = useGame((s) => s.mode);
@@ -99,16 +115,7 @@ export function Hud() {
             ))}
           </ul>
         </div>
-        <div className="pointer-events-auto flex gap-2 portrait:flex-col portrait:gap-3">
-          <button type="button" className="btn px-3! text-sm!" aria-pressed={muted} onClick={() => director.set({ muted: !muted })}>
-            {muted ? <VolumeX aria-hidden="true" className="size-5" /> : <Volume2 aria-hidden="true" className="size-5" />}
-            {muted ? "Muted" : "Sound"}
-          </button>
-          <button type="button" className="btn px-3! text-sm!" onClick={() => director.togglePause()}>
-            {online ? <Menu aria-hidden="true" className="size-5" /> : <Pause aria-hidden="true" className="size-5" />}
-            {online ? "Menu" : "Pause"}
-          </button>
-        </div>
+        <Corner muted={muted} online={online} />
       </div>
       {hud.fork ? (
         <RoutePrompt fork={hud.fork} mine={mode === "navigator" || mode === "all"} />

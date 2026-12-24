@@ -64,7 +64,9 @@ for (const [name, view, net, cpu] of [["laptop, no limit", LAPTOP, null, 1], ["p
   const p = await open("/play?road=CHAOS&dev=1", view, { net, cpu });
   await p.page.getByText("Pick your seat").waitFor({ timeout: 90000 });
   const ready = Date.now() - p.began;
-  play[name] = { "seat screen ms": ready, "KB total": kb(total(p.bytes)), ...Object.fromEntries(Object.entries(p.bytes).map(([k, v]) => [`KB ${k}`, kb(v)])) };
+  await p.page.getByText("Driver", { exact: true }).click(); // A phone loads the scene at the first touch.
+  await p.page.locator("[data-scene]").waitFor({ timeout: 90000 });
+  play[name] = { "seat screen ms": ready, "scene ms": Date.now() - p.began, "KB total": kb(total(p.bytes)), ...Object.fromEntries(Object.entries(p.bytes).map(([k, v]) => [`KB ${k}`, kb(v)])) };
   if (net !== SLOW_4G) {
     const { page, cdp } = p;
     if (name.startsWith("laptop")) console.log("graphics:", await page.evaluate(() => { const gl = document.createElement("canvas").getContext("webgl2"); const x = gl.getExtension("WEBGL_debug_renderer_info"); return gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER); }));
@@ -72,16 +74,13 @@ for (const [name, view, net, cpu] of [["laptop, no limit", LAPTOP, null, 1], ["p
     await page.getByRole("button", { name: "Start the auto" }).click();
     await page.locator("summary").click();
     await page.waitForFunction(() => /playing/.test(document.querySelector("details")?.textContent ?? ""), null, { timeout: 30000 });
-    const frames = await page.evaluate(() => new Promise((done) => {
-      const gaps = [];
-      let last = performance.now();
-      const end = last + 10_000;
-      const step = (now) => { gaps.push(now - last); last = now; if (now < end) requestAnimationFrame(step); else done(gaps.slice(1).sort((a, b) => a - b)); };
-      requestAnimationFrame(step);
-    }));
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => (window.autoChaosPerf.gaps.length = 0));
+    await page.waitForTimeout(10_000);
+    const frames = (await page.evaluate(() => window.autoChaosPerf.gaps)).sort((a, b) => a - b);
     const dev = await page.locator("details").textContent();
     const [, draws, tris] = /(\d+) draws · (\d+)k/.exec(dev);
-    Object.assign(play[name], { fps: Math.round((frames.length * 1000) / frames.reduce((a, b) => a + b, 0)), "frame ms p95": +frames[Math.floor(frames.length * 0.95)].toFixed(1), "frames over 50 ms": frames.filter((f) => f > 50).length, "draw calls": +draws, "triangles k": +tris, quality: /· (high|low)/.exec(dev)?.[1], "heap MB": (await heap(cdp)).mb });
+    Object.assign(play[name], { fps: Math.round((frames.length * 1000) / frames.reduce((a, b) => a + b, 0)), "frame ms p95": +frames[Math.floor(frames.length * 0.95)].toFixed(1), "frames over 50 ms": frames.filter((f) => f > 50).length, "draw calls": +draws, "triangles k": +tris, tier: /ms · (\w+?)sharpness/.exec(dev)?.[1], "heap MB": (await heap(cdp)).mb });
   }
   await p.close();
 }

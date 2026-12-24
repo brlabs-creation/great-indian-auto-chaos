@@ -7,7 +7,7 @@ import { online } from "./online/client";
 import { me, serverNow, useOnline } from "./online/store";
 import { LocalSession } from "./session/localSession";
 import type { GameSession } from "./session/session";
-import { useGame, type Fault, type Hud, type Quality, type SeatMode } from "./store";
+import { useGame, type Fault, type Hud, type Quality, type SeatMode, type Tier } from "./store";
 
 const COUNTDOWN_S = 3;
 const HUD_INTERVAL_S = 0.1;
@@ -17,6 +17,11 @@ const BEST_KEY = `auto-chaos:best:${RULES.version}`;
 const SETTINGS_KEY = "auto-chaos:settings";
 
 const rolesFor = (mode: SeatMode): readonly Role[] => (mode === "all" ? ROLES : mode === "watch" ? [] : [mode]);
+
+/** What has to happen before the 3D scene can be shown. */
+const STEPS = ["code", "auto", "jellies", "hazards", "roadside", "graphics", "first frame"] as const;
+export type LoadStep = (typeof STEPS)[number];
+const QUALITIES: readonly Quality[] = ["auto", "high", "medium", "low"];
 
 const newSeed = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
 
@@ -43,7 +48,7 @@ class Director {
     if (this.phases.phase === "playing" && !this.away) this.session?.send(role, input);
   });
   /** Frame timings for the developer panel. */
-  readonly perf = { fps: 0, worstMs: 0, calls: 0, triangles: 0 };
+  readonly perf = { fps: 0, worstMs: 0, workMs: 0, calls: 0, triangles: 0, sharpness: 1, even: false, /** Milliseconds between the latest frames. */ gaps: [] as number[] };
   private readonly phases = new PhaseMachine((phase) => useGame.setState({ phase }));
   private countdownLeft = 0;
   private hudIn = 0;
@@ -54,6 +59,7 @@ class Director {
   private beatIn = 0;
   /** True while a screen covers the controls of an online run. This browser then stays silent, and the server lets autopilot take the seat. */
   private away = false;
+  private readonly steps = new Set<LoadStep>();
 
   constructor() {
     online.events = {
@@ -68,14 +74,14 @@ class Director {
   }
 
   /** Called once by the page. `road` replays a shared road. */
-  boot(options: { road?: string | null; calm: boolean; weakDevice: boolean }) {
+  boot(options: { road?: string | null; calm: boolean; tier: Tier }) {
     if (this.phases.phase !== "boot") return;
     let saved: Partial<{ muted: boolean; volume: number; calm: boolean; quality: Quality }> = {};
     try {
       const parsed: unknown = JSON.parse(storage.get(SETTINGS_KEY) ?? "{}");
       if (parsed && typeof parsed === "object") saved = parsed;
     } catch {}
-    const quality = saved.quality === "high" || saved.quality === "low" ? saved.quality : "auto";
+    const quality = QUALITIES.includes(saved.quality!) ? saved.quality! : "auto";
     const volume = typeof saved.volume === "number" && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 0.8;
     const muted = saved.muted === true;
     useGame.setState({
@@ -83,18 +89,24 @@ class Director {
       muted,
       volume,
       quality,
-      tier: quality === "auto" ? (options.weakDevice ? "low" : "high") : quality,
+      tier: quality === "auto" ? options.tier : quality,
       best: Number(storage.get(BEST_KEY)) || 0,
     });
     audio.setVolume(muted ? 0 : volume);
     const seed = /^[A-Z0-9]{3,12}$/.test(options.road ?? "") ? options.road! : newSeed();
     this.prepare(seed, "watch");
     this.phases.go("loading");
+    // The menus work without the 3D scene, which loads behind them.
+    this.phases.go("role_select");
   }
 
-  /** Models, fonts and the first frame are in place. */
-  loaded() {
-    this.phases.go("role_select");
+  /** One more part of the 3D scene is in place. After the last one it can be shown. */
+  progress(step: LoadStep) {
+    this.steps.add(step);
+    const ready = this.steps.size === STEPS.length;
+    const { waiting } = useGame.getState();
+    useGame.setState({ loaded: this.steps.size / STEPS.length, ready, waiting: waiting && !ready });
+    if (ready && waiting) this.beginCountdown();
   }
 
   fail(fault: Fault) {
@@ -152,7 +164,8 @@ class Director {
     audio.unlock();
     useGame.setState({ mode });
     this.prepare(seed, mode);
-    this.beginCountdown();
+    if (useGame.getState().ready) this.beginCountdown();
+    else useGame.setState({ waiting: true });
   }
 
   /** Same seats, new or repeated road. */

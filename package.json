@@ -26,6 +26,7 @@
     "test:attack": "node tools/attack.mjs",
     "test:failures": "node tools/failures.mjs",
     "measure:perf": "node tools/perf.mjs",
+    "measure:phone": "node tools/weak-phone.mjs",
     "measure:balance": "tsx tools/balance.mts",
     "measure:load": "tsx tools/load.mts",
     "measure:screens": "node tools/screens.mjs",

@@ -1,6 +1,7 @@
-import { useGLTF } from "@react-three/drei";
-import { useMemo } from "react";
 import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, type Color, type Matrix4, type Object3D } from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export const MODEL_FILES = {
   auto: "/assets/models/auto.glb",
@@ -18,6 +19,17 @@ export const SURFACES: Record<Surface, MeshStandardMaterial> = {
   gloss: new MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.02, envMapIntensity: 0.9 }),
   glass: new MeshStandardMaterial({ vertexColors: true, roughness: 0.08, transparent: true, opacity: 0.32, depthWrite: false }),
 };
+
+/**
+ * Pools need materials of their own. A material that is used for both pooled and single meshes, or with and without a tint,
+ * makes Three.js look up its shader again at every switch, which cost more than drawing.
+ */
+const POOLED = { plain: new Map<MeshStandardMaterial, MeshStandardMaterial>(), tinted: new Map<MeshStandardMaterial, MeshStandardMaterial>() };
+function pooled(material: MeshStandardMaterial, kind: keyof typeof POOLED): MeshStandardMaterial {
+  let own = POOLED[kind].get(material);
+  if (!own) POOLED[kind].set(material, (own = material.clone()));
+  return own;
+}
 
 /** Unpacks compressed vertex data and applies the node transform, so the result can be instanced freely. */
 function bake(mesh: Mesh): BufferGeometry {
@@ -43,6 +55,7 @@ function bake(mesh: Mesh): BufferGeometry {
 
 export class ModelLibrary {
   private readonly models = new Map<string, ModelPart[]>();
+  private readonly pairs = new Map<number, BufferGeometry>();
 
   constructor(scenes: Object3D[]) {
     for (const scene of scenes) {
@@ -69,6 +82,17 @@ export class ModelLibrary {
     return this.parts(name)[0]!.geometry;
   }
 
+  /** Both eyes with their pupils as one shape, so a whole face takes two draw calls. */
+  eyes(gap: number): BufferGeometry {
+    let eyes = this.pairs.get(gap);
+    if (!eyes) {
+      const piece = (name: string, x: number, z: number) => this.geometry(name).clone().translate(x, 0, z);
+      eyes = mergeGeometries([-1, 1].flatMap((side) => [piece("eye", side * gap, 0), piece("pupil", side * (gap - 0.012), 0.035)]));
+      this.pairs.set(gap, eyes);
+    }
+    return eyes;
+  }
+
   group(name: string, shadow = true): Group {
     const group = new Group();
     for (const { surface, geometry } of this.parts(name)) {
@@ -81,22 +105,41 @@ export class ModelLibrary {
   }
 }
 
-export function useModelLibrary(): ModelLibrary {
-  const files = useGLTF(Object.values(MODEL_FILES), false, true);
-  return useMemo(() => new ModelLibrary(files.map((f) => f.scene)), [files]);
+let library: Promise<ModelLibrary> | null = null;
+
+/** Loads every model once per page. `onLoaded` is told after each file. */
+export function loadModels(onLoaded: (name: keyof typeof MODEL_FILES) => void): Promise<ModelLibrary> {
+  return (library ??= (async () => {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const names = Object.keys(MODEL_FILES) as (keyof typeof MODEL_FILES)[];
+    const files = await Promise.all(
+      names.map(async (name) => {
+        const file = await loader.loadAsync(MODEL_FILES[name]);
+        onLoaded(name);
+        return file.scene;
+      }),
+    );
+    return new ModelLibrary(files);
+  })());
 }
 
 /** A fixed-size pool of one model, drawn in one call per surface. Call begin(), put() many times, then end(). */
 export class Pool {
   readonly group = new Group();
   private readonly meshes: InstancedMesh[];
+  private readonly shadow: boolean;
+  private readonly base: MeshStandardMaterial[];
   private count = 0;
   private near = 0;
 
   constructor(parts: ModelPart[], readonly capacity: number, options: { shadow?: boolean; material?: MeshStandardMaterial } = {}) {
-    this.meshes = parts.map(({ geometry, surface }) => {
-      const mesh = new InstancedMesh(geometry, options.material ?? SURFACES[surface], capacity);
-      mesh.castShadow = options.shadow ?? true;
+    this.shadow = options.shadow ?? true;
+    this.group.matrixAutoUpdate = false;
+    this.base = parts.map(({ surface }) => options.material ?? SURFACES[surface]);
+    this.meshes = parts.map(({ geometry }, i) => {
+      const mesh = new InstancedMesh(geometry, options.material ?? pooled(this.base[i]!, "plain"), capacity);
+      mesh.matrixAutoUpdate = false;
+      mesh.castShadow = this.shadow;
       mesh.receiveShadow = true;
       // Instances are spread along the road, so one bounding sphere cannot describe them.
       mesh.frustumCulled = false;
@@ -109,6 +152,10 @@ export class Pool {
     });
   }
 
+  castShadows(on: boolean) {
+    for (const mesh of this.meshes) mesh.castShadow = on && this.shadow;
+  }
+
   begin() {
     this.count = this.near = 0;
   }
@@ -116,10 +163,12 @@ export class Pool {
   /** Put items in road order. `near` marks the ones close enough to cast a visible shadow. */
   put(matrix: Matrix4, color?: Color, near = true): boolean {
     if (this.count >= this.capacity) return false;
-    for (const mesh of this.meshes) {
+    this.meshes.forEach((mesh, i) => {
       mesh.setMatrixAt(this.count, matrix);
-      if (color) mesh.setColorAt(this.count, color);
-    }
+      if (!color) return;
+      if (!mesh.instanceColor) mesh.material = pooled(this.base[i]!, "tinted");
+      mesh.setColorAt(this.count, color);
+    });
     this.count++;
     if (near) this.near = this.count;
     return true;

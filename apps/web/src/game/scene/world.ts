@@ -42,6 +42,7 @@ export class GameWorld {
   private readonly flights: Flight[] = [];
   private readonly flying: Pool;
   private readonly blob: Mesh<CircleGeometry, MeshBasicMaterial>;
+  private shadows = "all";
   private time = 0;
   private trauma = 0;
   private ejected: number | null = null;
@@ -74,9 +75,13 @@ export class GameWorld {
     this.auto.wear(looks);
   }
 
-  /** The soft disc under the auto stands in for a real shadow on low-end devices. */
-  setRealShadows(on: boolean) {
-    this.blob.material.opacity = on ? 0.12 : 0.34;
+  /** `all` gives everything near the road a real shadow, `auto` only the auto. The soft disc under it stands in for what is missing. */
+  setShadows(kind: "all" | "auto" | "none") {
+    if (kind === this.shadows) return;
+    this.shadows = kind;
+    this.blob.material.opacity = kind === "none" ? 0.34 : 0.12;
+    this.decor.castShadows(kind === "all");
+    this.hazards.castShadows(kind === "all");
   }
 
   private heroPoint(out: Vector3): Vector3 {

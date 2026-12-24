@@ -6,7 +6,7 @@ import type { Environment } from "@auto-chaos/shared";
 import { director } from "../director";
 import { identity } from "../identity";
 import { useOnline } from "../online/store";
-import { useGame } from "../store";
+import { useGame, type Tier } from "../store";
 import { ControlPads } from "./ControlPads";
 import { DevPanel } from "./DevPanel";
 import { Hud } from "./Hud";
@@ -30,14 +30,21 @@ const useMedia = (query: string) =>
     () => false,
   );
 
-function hasWebGL2(): boolean {
-  try {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    return gl !== null;
-  } catch {
-    return false;
-  }
+/** Phones get a tier of their own: a sharp picture of a lighter world. Whether a device is really slow is measured while playing. */
+function firstTier(): Tier {
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+  if (matchMedia("(pointer: coarse)").matches) return memory <= 2 ? "low" : "medium";
+  return navigator.hardwareConcurrency <= 4 || memory <= 4 ? "low" : "high";
+}
+
+/** The still picture behind the menus until the 3D scene is ready. */
+function Backdrop({ covered }: { covered: boolean }) {
+  return (
+    <picture className={covered ? "invisible transition-[visibility] delay-500" : ""}>
+      <source media="(orientation: portrait)" srcSet="/assets/images/hero-tall.webp" />
+      <img src="/assets/images/hero-wide.webp" alt="" fetchPriority="low" className="absolute inset-0 size-full object-cover object-[30%_60%] portrait:object-[50%_0%]" />
+    </picture>
+  );
 }
 
 class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -64,6 +71,9 @@ export function GameApp({ road, dev, environment, ...entry }: Entry & { road: st
   const menuOpen = useGame((s) => s.menuOpen);
   const link = useOnline((s) => s.link);
   const room = useOnline((s) => s.room);
+  const ready = useGame((s) => s.ready);
+  const waiting = useGame((s) => s.waiting);
+  const [scene, setScene] = useState(false);
   const [practice, setPractice] = useState(road !== null);
   const upright = useMedia(UPRIGHT_PHONE);
   const [stayUpright, setStayUpright] = useState(false);
@@ -71,18 +81,25 @@ export function GameApp({ road, dev, environment, ...entry }: Entry & { road: st
   const askToTurn = upright && !stayUpright && inRun;
 
   useEffect(() => {
-    if (!hasWebGL2()) {
-      director.fail("unsupported");
-      return;
-    }
+    // Browsers without WebGL 2 at all. A blocked graphics chip is found when the scene starts.
+    if (typeof WebGL2RenderingContext === "undefined") return director.fail("unsupported");
     useGame.setState({ environment, look: identity.look });
-    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
-    director.boot({
-      road,
-      calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
-      weakDevice: matchMedia("(pointer: coarse)").matches || navigator.hardwareConcurrency <= 4 || memory <= 4,
-    });
+    director.boot({ road, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, tier: firstTier() });
   }, [road, environment]);
+
+  // The menu comes first. A laptop then builds the scene as soon as it has time.
+  // A phone waits for the first touch, so only people who play pay for it with data and battery.
+  useEffect(() => {
+    const load = () => setScene(true);
+    if (!matchMedia("(pointer: coarse)").matches) {
+      const later = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 200));
+      const id = later(load, { timeout: 1500 });
+      return () => (window.cancelIdleCallback ?? window.clearTimeout)(id);
+    }
+    const signs = ["pointerdown", "keydown"] as const;
+    signs.forEach((type) => window.addEventListener(type, load, { once: true }));
+    return () => signs.forEach((type) => window.removeEventListener(type, load));
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -114,14 +131,14 @@ export function GameApp({ road, dev, environment, ...entry }: Entry & { road: st
   }, [askToTurn]);
 
   return (
-    <main className="game-root" data-calm={calm || undefined}>
-      {fault !== "unsupported" && phase !== "boot" && (
+    <main className="game-root" data-calm={calm || undefined} data-scene={ready || undefined}>
+      <Backdrop covered={ready} />
+      {fault !== "unsupported" && (scene || link !== "off") && (
         <SceneBoundary>
           <GameCanvas />
         </SceneBoundary>
       )}
-      {(phase === "boot" || phase === "loading") && !fault && <Loading />}
-      {phase === "role_select" && (link === "off" || link === "connecting") && (practice ? <RoleSelect dev={dev} onBack={() => setPractice(false)} /> : <CrewMenu {...entry} onPractice={() => setPractice(true)} />)}
+      {phase === "role_select" && !waiting && (link === "off" || link === "connecting") && (practice ? <RoleSelect dev={dev} onBack={() => setPractice(false)} /> : <CrewMenu {...entry} onPractice={() => setPractice(true)} />)}
       {phase === "role_select" && link === "connecting" && <Connecting />}
       {phase === "role_select" && (link === "online" || link === "reconnecting") && room && <Lobby room={room} />}
       {inRun && !askToTurn && <Hud />}
@@ -130,6 +147,7 @@ export function GameApp({ road, dev, environment, ...entry }: Entry & { road: st
       {(phase === "paused" || (menuOpen && inRun)) && !askToTurn && <PauseMenu />}
       {phase === "results" && result && <Results result={result} />}
       {askToTurn && <RotatePrompt onStay={() => setStayUpright(true)} />}
+      {(phase === "boot" || waiting || (inRun && !ready)) && !fault && <Loading />}
       {link === "reconnecting" && <Reconnecting />}
       {link === "lost" && <LostScreen />}
       {dev && <DevPanel />}

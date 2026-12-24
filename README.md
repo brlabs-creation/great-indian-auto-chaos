@@ -59,7 +59,7 @@ Esc pauses (online it opens a menu, because the auto keeps moving), M mutes. Pho
 | `npm run test:challenge` | Two crews: make a challenge, tie, win, walk out, expiry, old rules, cheating, admin and QR codes |
 | `npm run test:failures` | No database, missing files, slow line, hidden tab, game server dies |
 | `npm run test:attack` | Tries to cheat and break in. Local copies only |
-| `npm run measure:balance`, `measure:load`, `measure:perf` | Difficulty, server capacity, speed |
+| `npm run measure:balance`, `measure:load`, `measure:perf`, `measure:phone` | Difficulty, server capacity, speed, a simulated weak phone |
 | `npm run audit:assets` | Every shipped file has a credit, every package a known licence |
 | `npm run models` | Rebuilds the GLB models from source |
 

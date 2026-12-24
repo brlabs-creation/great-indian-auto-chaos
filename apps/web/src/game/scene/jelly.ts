@@ -47,7 +47,7 @@ export class Jelly {
   readonly group = new Group();
   private readonly body = new Group();
   private readonly face = new Group();
-  private readonly eyes: Group[] = [];
+  private readonly eyes: Mesh;
   private readonly smile: Mesh;
   private readonly gasp: Mesh;
   private readonly topping: Mesh | null = null;
@@ -68,21 +68,13 @@ export class Jelly {
     this.nextBlink = 1.5 + phase;
     this.at = FACE[shape];
     this.skin = jellyMaterial(color);
-    const part = (name: string, material = SURFACES.gloss) => {
-      const mesh = new Mesh(models.geometry(name), material);
-      mesh.castShadow = true;
-      return mesh;
-    };
-    this.body.add(part(shape, this.skin.material));
-    for (const side of [-1, 1]) {
-      const eye = new Group();
-      const pupil = part("pupil");
-      pupil.position.set(side * -0.012, 0, 0.035);
-      eye.add(part("eye"), pupil);
-      eye.position.x = side * this.at.gap;
-      this.eyes.push(eye);
-      this.face.add(eye);
-    }
+    const part = (name: string, material = SURFACES.gloss) => new Mesh(models.geometry(name), material);
+    // The face lies against the body, so its own shadow would never be seen.
+    const skin = part(shape, this.skin.material);
+    skin.castShadow = true;
+    this.body.add(skin);
+    this.eyes = new Mesh(models.eyes(this.at.gap), SURFACES.gloss);
+    this.face.add(this.eyes);
     this.smile = part("smile");
     this.smile.position.set(0, -0.1, 0.045);
     this.gasp = part("gasp");
@@ -154,7 +146,7 @@ export class Jelly {
     this.nextBlink -= dt;
     if (this.nextBlink < -0.12) this.nextBlink = 1.8 + ((this.time * 7.3) % 2.4);
     const open = mood === "shocked" ? 1.3 : this.nextBlink < 0 ? 0.12 : mood === "worried" ? 1.12 : 1;
-    for (const eye of this.eyes) eye.scale.set(mood === "shocked" ? 1.2 : 1, open, 1);
+    this.eyes.scale.set(mood === "shocked" ? 1.12 : 1, open, 1);
   }
 
   dispose() {

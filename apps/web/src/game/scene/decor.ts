@@ -143,6 +143,8 @@ export class DecorSystem {
     const mesh = new Mesh(plane, material);
     // Height is applied inside the tilted group, so the lettering stays on its board on slopes.
     mesh.position.set(0, up, forward);
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
     group.add(mesh);
     this.group.add(group);
     this.signs.push({ mesh: group, s });
@@ -167,6 +169,10 @@ export class DecorSystem {
 
   private standAlone(model: string, s: number, offset: number, yaw: number) {
     const group = this.models.group(model);
+    group.traverse((part) => {
+      part.matrixAutoUpdate = false;
+      part.userData.shadow = part.castShadow;
+    });
     this.frame.matrix(s, offset, 0, yaw, 1, group.matrix);
     group.matrixAutoUpdate = false;
     this.group.add(group);
@@ -184,6 +190,11 @@ export class DecorSystem {
         this.sign([arrow, lines[1]!], style, 4.7, 1.5, s, side * 2.95, 5.2, 0, 0.21);
       }
     }
+  }
+
+  castShadows(on: boolean) {
+    for (const p of this.pools.values()) p.castShadows(on);
+    for (const { mesh } of this.signs) mesh.traverse((part) => void (part.castShadow = on && Boolean(part.userData.shadow)));
   }
 
   update(s: number) {

@@ -54,6 +54,10 @@ export class HazardSystem {
     }
   }
 
+  castShadows(on: boolean) {
+    for (const p of Object.values(this.pools)) p.castShadows(on);
+  }
+
   /** World offset of a hazard from the main centre line. */
   offsetOf(h: Pick<Hazard, "branch" | "x">, s: number): number {
     return branchOffset(this.course, h.branch, s) + h.x;

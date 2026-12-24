@@ -40,29 +40,29 @@ async function frames() {
   const context = await browser.newContext({ viewport: { width: 844, height: 390 }, ...PHONE });
   const page = await context.newPage();
   await page.goto(`${BASE}/play?road=CHAOS&dev=1`);
-  await page.getByText("Pick your seat").waitFor({ timeout: 60000 });
+  await page.getByText("Driver", { exact: true }).click(); // A phone loads the scene at the first touch.
+  await page.locator("[data-scene]").waitFor({ timeout: 60000 });
   await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 6 });
   await page.getByText("Driver", { exact: true }).click();
   await page.getByRole("button", { name: "Start the auto" }).click();
   await page.locator("summary").click();
   await page.waitForFunction(() => /playing/.test(document.querySelector("details")?.textContent ?? ""), null, { timeout: 60000 });
   await page.waitForTimeout(6000); // Time for the automatic quality to settle.
-  const gaps = await page.evaluate(() => new Promise((done) => {
-    const all = [];
-    let last = performance.now();
-    const end = last + 10_000;
-    const step = (now) => { all.push(now - last); last = now; if (now < end) requestAnimationFrame(step); else done(all.slice(1)); };
-    requestAnimationFrame(step);
-  }));
+  await page.evaluate(() => (window.autoChaosPerf.gaps.length = 0));
+  await page.waitForTimeout(10_000);
+  const gaps = await page.evaluate(() => window.autoChaosPerf.gaps);
   const dev = await page.locator("details").textContent();
   const canvas = await page.evaluate(() => { const c = document.querySelector("canvas"); return `${c.width}x${c.height}`; });
   await context.close();
   const sorted = [...gaps].sort((a, b) => a - b);
-  return { fps: +((gaps.length * 1000) / gaps.reduce((a, b) => a + b, 0)).toFixed(1), "p95 ms": +sorted[Math.floor(gaps.length * 0.95)].toFixed(1), work: /\d+ draws · \d+k[^·]*(· \w+)?/.exec(dev)?.[0], picture: canvas };
+  return { fps: +((gaps.length * 1000) / gaps.reduce((a, b) => a + b, 0)).toFixed(1), "p95 ms": +sorted[Math.floor(gaps.length * 0.95)].toFixed(1), "work ms": +/work ([\d.]+)/.exec(dev)[1], tier: /ms · (\w+?)sharpness/.exec(dev)?.[1], sharpness: /sharpness ((?:0\.75|1\.25|1\.75|1\.5|1|2)(?:, even 30)?)/.exec(dev)?.[1], draws: +/(\d{2,3}) draws/.exec(dev)[1], "triangles k": +/(\d+)k tri/.exec(dev)[1], picture: canvas };
 }
 if (ONLY !== "menu") {
   console.log("Run with the processor 6 times slower, 844x390");
-  console.table([await frames()]);
+  const all = [];
+  for (let i = 0; i < RUNS; i++) all.push(await frames());
+  console.table(all);
+  console.log(`Middle run: ${middle(all.map((r) => r.fps))} frames a second`);
 }
 const table = {};
 if (ONLY !== "frames") for (const [name, weak] of [["laptop", false], ["weak phone (simulated)", true]]) {

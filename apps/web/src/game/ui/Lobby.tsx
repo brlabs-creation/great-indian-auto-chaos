@@ -8,6 +8,7 @@ import { audio } from "../audio/engine";
 import { director } from "../director";
 import { online } from "../online/client";
 import { HowTo } from "./HowTo";
+import { useGame } from "../store";
 import { me, useOnline, type CrewMember, type Room } from "../online/store";
 import { JellyIcon } from "./JellyIcon";
 import { PingChip, useSecondsLeft } from "./NetStatus";
@@ -138,6 +139,8 @@ function statusLine(room: Room, mine: CrewMember | undefined): string {
 /** The waiting room. Everything on it comes from the server, so all four players see the same thing. */
 export function Lobby({ room }: { room: Room }) {
   const actionError = useOnline((s) => s.actionError);
+  // Nobody can say they are ready before their own screen can show the road.
+  const loaded = useGame((s) => (s.ready ? 1 : s.loaded));
   const mine = me(room);
   const [lesson, setLesson] = useState(false);
   const host = room.hostId === room.meId;
@@ -181,13 +184,13 @@ export function Lobby({ room }: { room: Room }) {
           <button
             type="button"
             className={`btn ${mine?.ready ? "bg-white!" : "btn-main short:min-h-12"}`}
-            disabled={!mine?.role}
+            disabled={!mine?.role || (loaded < 1 && !mine.ready)}
             onClick={() => {
               void goLandscape();
               void online.ask("ready", { ready: !mine?.ready });
             }}
           >
-            {mine?.ready ? "Not ready" : "I am ready"}
+            {mine?.ready ? "Not ready" : loaded < 1 && mine?.role ? `Loading ${Math.round(loaded * 100)}%` : "I am ready"}
           </button>
           {host && (
             <button type="button" className={`btn ${mine?.ready ? "btn-main short:min-h-12" : "btn-ink"}`} disabled={room.phase !== "ready"} onClick={() => void online.ask("start")}>

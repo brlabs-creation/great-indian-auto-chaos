@@ -46,6 +46,8 @@ class Segment {
     this.roadMesh = new Mesh(this.road, roadMaterial);
     const groundMesh = new Mesh(this.ground, groundMaterial);
     this.roadMesh.receiveShadow = groundMesh.receiveShadow = true;
+    // The points are already in world space, so there is nothing to move.
+    this.group.matrixAutoUpdate = this.roadMesh.matrixAutoUpdate = groundMesh.matrixAutoUpdate = false;
     this.group.add(this.roadMesh, groundMesh);
   }
 

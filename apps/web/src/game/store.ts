@@ -4,7 +4,10 @@ import { create } from "zustand";
 
 /** One role, every role at once, or none (watch the autopilot). */
 export type SeatMode = Role | "all" | "watch";
-export type Quality = "auto" | "high" | "low";
+/** How much of the world is drawn. */
+export type Tier = "high" | "medium" | "low";
+/** The player's choice. `auto` follows the device. */
+export type Quality = "auto" | Tier;
 export type Tone = "good" | "bad" | "info";
 export type Toast = { id: number; text: string; points: number; tone: Tone };
 
@@ -51,8 +54,14 @@ type GameStore = {
   volume: number;
   calm: boolean;
   quality: Quality;
-  /** What is really in use after device detection and the frame-rate monitor. */
-  tier: "high" | "low";
+  /** What is really in use after device detection and the frame-rate governor. */
+  tier: Tier;
+  /** How much of the 3D scene is loaded, from 0 to 1. Counts finished steps, not time. */
+  loaded: number;
+  /** True once the scene has been drawn. The menus do not wait for it. */
+  ready: boolean;
+  /** Someone pressed start before the scene was ready. */
+  waiting: boolean;
 };
 
 export const useGame = create<GameStore>(() => ({
@@ -76,4 +85,7 @@ export const useGame = create<GameStore>(() => ({
   calm: false,
   quality: "auto",
   tier: "high",
+  loaded: 0,
+  ready: false,
+  waiting: false,
 }));

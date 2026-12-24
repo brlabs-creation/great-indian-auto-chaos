@@ -14,9 +14,11 @@ import { SharePanel } from "./SharePanel";
 import { ROLE_COPY } from "./copy";
 import { ACTION_ERROR } from "./netCopy";
 
+/** Shown when someone is ready to play before the 3D scene is. The bar counts parts that have really arrived. */
 export function Loading() {
+  const loaded = useGame((s) => s.loaded);
   return (
-    <div className="absolute inset-0 grid place-content-center justify-items-center gap-5 bg-ink p-6 text-center text-white" role="status">
+    <div className="absolute inset-0 grid place-content-center justify-items-center gap-5 bg-ink/85 p-6 text-center text-white" role="status">
       <div className="flex gap-2">
         {(["driver", "navigator", "jelly_master", "chaos_manager"] as const).map((r, i) => (
           <span key={r} className="motion-safe:animate-bounce" style={{ animationDelay: `${i * 120}ms` }}>
@@ -25,6 +27,9 @@ export function Loading() {
         ))}
       </div>
       <p className="font-display text-2xl font-bold">Loading the auto…</p>
+      <div role="progressbar" aria-label="Loading" aria-valuenow={Math.round(loaded * 100)} className="h-3 w-56 overflow-hidden rounded-full bg-white/25">
+        <div className="h-full origin-left bg-marigold transition-transform duration-200" style={{ transform: `scaleX(${loaded})` }} />
+      </div>
     </div>
   );
 }
@@ -89,6 +94,7 @@ export function PauseMenu() {
           <select value={quality} className="min-h-11 rounded-lg bg-white px-3" onChange={(e) => director.set({ quality: e.target.value as Quality })}>
             <option value="auto">Automatic</option>
             <option value="high">Best looking</option>
+            <option value="medium">Balanced</option>
             <option value="low">Fastest</option>
           </select>
         </label>

@@ -72,7 +72,8 @@ async function drive(pages, play, leaveEarly = false) {
   }
   await each(pages, async (p) => {
     const ready = p.getByRole("button", { name: "I am ready" });
-    if (await ready.count()) await ready.click();
+    // It says "Loading" until the scene is there, so wait for it unless the seat is ready already.
+    if (!(await p.getByRole("button", { name: "Not ready" }).count())) await ready.click();
   });
   await pages[0].getByText("All set. Start when you like.").waitFor();
   await pages[0].getByRole("button", { name: "Start the auto" }).click();

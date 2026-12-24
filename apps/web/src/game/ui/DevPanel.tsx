@@ -14,14 +14,18 @@ export function DevPanel() {
     const id = setInterval(() => refresh((n) => n + 1), 500);
     return () => clearInterval(id);
   }, []);
-  const { fps, worstMs, calls, triangles } = director.perf;
+  // The measuring scripts read this.
+  useEffect(() => void Object.assign(window, { autoChaosPerf: director.perf }), []);
+  const { fps, worstMs, workMs, calls, triangles, sharpness, even } = director.perf;
   const st = director.session?.state;
   const probe = () => setReply(ROLES.map((r) => `${r}: ${director.session?.send(r, r === "driver" ? { brake: false } : r === "navigator" ? { ping: false } : r === "jelly_master" ? { bounce: false } : { activate: false }) ?? "accepted"}`).join("\n"));
   return (
     <details className="absolute top-20 right-3 max-w-64 rounded-lg bg-ink/85 p-2 font-mono text-xs leading-relaxed text-white">
       <summary className="cursor-pointer">Dev · {fps.toFixed(0)} fps</summary>
       <p>
-        worst frame {worstMs.toFixed(0)} ms · {tier}
+        worst frame {worstMs.toFixed(0)} ms, work {workMs.toFixed(1)} ms · {tier}
+        <br />
+        sharpness {sharpness}{even ? ", even 30" : ""}
         <br />
         {calls} draws · {(triangles / 1000).toFixed(0)}k triangles
         <br />
