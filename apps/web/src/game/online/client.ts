@@ -148,6 +148,8 @@ class OnlineRoom {
       if (process.env.NODE_ENV !== "production") console.info("input rejected", m);
     });
     room.onDrop(() => {
+      // A last try can still fail after this player was told that the seat is gone.
+      if (this.room !== room) return;
       // Every failed try reports another drop. Only the first one starts the clock.
       if (useOnline.getState().link === "reconnecting") return;
       const held = room.state.graceSeconds || NET.reconnectSeconds;

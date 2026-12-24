@@ -43,7 +43,7 @@ export function CrewNotices() {
     <ul className="mt-2 grid gap-1" aria-live="polite">
       {covered.map((p) => (
         <li key={p.id} className="chip justify-self-start text-sm">
-          {p.name} {p.status === "gone" ? "left" : "dropped out"}. Autopilot is {ROLE_COPY[p.role as keyof typeof ROLE_COPY].name}
+          {p.name} {p.status === "gone" ? "left" : p.status === "away" ? "dropped out" : "is away"}. Autopilot is {ROLE_COPY[p.role as keyof typeof ROLE_COPY].name}
         </li>
       ))}
       {mine?.autopilot && <li className="chip justify-self-start text-sm">Autopilot is holding your seat</li>}

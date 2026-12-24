@@ -108,9 +108,9 @@ export function GameApp({ road, dev, environment, ...entry }: Entry & { road: st
 
   useEffect(() => {
     if (!askToTurn) return;
-    director.pause();
-    // Turning the phone, or choosing to stay upright, carries on with a fresh countdown.
-    return () => director.resume();
+    director.stepAway();
+    // Turning the phone, or choosing to stay upright, carries on: alone with a fresh countdown, online at once.
+    return () => director.stepBack();
   }, [askToTurn]);
 
   return (

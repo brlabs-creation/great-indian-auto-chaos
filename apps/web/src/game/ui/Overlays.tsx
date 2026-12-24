@@ -53,7 +53,7 @@ function Panel({ label, children, wide = false }: { label: string; children: Rea
   useEffect(() => ref.current?.focus(), []);
   return (
     <div className={`safe absolute inset-0 flex items-center justify-center ${wide ? "portrait:items-end landscape:justify-end lg:pr-12!" : "bg-ink/45"}`}>
-      <div ref={ref} tabIndex={-1} role="dialog" aria-label={label} className={`board anim-rise max-h-full w-full overflow-y-auto p-5 outline-none short:p-3.5 ${wide ? "max-w-lg landscape:w-[60%]" : "max-w-sm"}`}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-label={label} className={`board anim-rise max-h-full w-full overflow-y-auto p-5 outline-none short:p-3.5 ${wide ? "max-w-lg scroll-pt-24 landscape:w-[60%] short:scroll-pt-16" : "max-w-sm"}`}>
         {children}
       </div>
     </div>
@@ -224,7 +224,8 @@ export function Results({ result }: { result: RunResult }) {
   };
   return (
     <Panel label="Results" wide>
-      <div className="flex items-end justify-between gap-3">
+      {/* Stays in place while the rest scrolls, so the outcome and the score are always in sight. */}
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-end justify-between gap-3 bg-inherit px-5 pt-5 pb-2 short:-top-3.5 short:-mx-3.5 short:-mt-3.5 short:px-3.5 short:pt-2.5 short:pb-1.5">
         <div>
           <h2 className="font-display text-3xl leading-none font-extrabold text-pink-deep short:text-2xl">{title}</h2>
           <p className="mt-1 text-ink-soft short:text-sm">{line}{result.intact && " Jelly intact, +500."}</p>
@@ -238,7 +239,7 @@ export function Results({ result }: { result: RunResult }) {
         </p>
       </div>
       {live && versus && <Versus versus={versus} />}
-      <dl className="mt-3 grid grid-cols-4 gap-2 border-y-2 border-dashed border-ink/20 py-2 text-center short:mt-2 short:py-1">
+      <dl className="mt-1 grid grid-cols-4 gap-2 border-y-2 border-dashed border-ink/20 py-2 text-center short:mt-2 short:py-1">
         {facts.map(([k, v]) => (
           <div key={k} className="flex flex-col-reverse">
             <dt className="text-xs font-semibold text-ink-soft">{k}</dt>
@@ -246,6 +247,7 @@ export function Results({ result }: { result: RunResult }) {
           </div>
         ))}
       </dl>
+      {live && <Challenge />}
       <ul className="mt-3 grid gap-2 short:mt-2 short:grid-cols-2 short:gap-1.5">
         {crewAwards(result).map((a) => (
           <li key={a.role} className="flex items-center gap-2.5">
@@ -257,7 +259,7 @@ export function Results({ result }: { result: RunResult }) {
           </li>
         ))}
       </ul>
-      {live ? <><Challenge /><CrewAgain /></> : <div className="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-3 short:mt-2.5 short:grid-cols-4 short:gap-x-2">
+      {live ? <CrewAgain /> : <div className="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-3 short:mt-2.5 short:grid-cols-4 short:gap-x-2">
         <button type="button" className="btn btn-main col-span-2 short:col-span-1 short:min-h-12 short:px-1 short:text-sm" onClick={() => director.again(false)}>
           New road
         </button>
@@ -278,11 +280,17 @@ export function Results({ result }: { result: RunResult }) {
 
 export function RotatePrompt({ onStay }: { onStay: () => void }) {
   const live = useOnline((s) => s.link !== "off");
+  const covered = useOnline((s) => me(s.room)?.autopilot ?? false);
   return (
     <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 bg-ink p-8 text-center text-white" role="dialog" aria-label="Turn your phone">
       <Smartphone aria-hidden="true" className="anim-tilt size-24 text-marigold" strokeWidth={1.6} />
       <h2 className="font-display text-3xl leading-tight font-extrabold">Turn your phone sideways</h2>
       <p className="max-w-xs text-lg">You see much more of the road that way. {live ? "Hurry, your crew is already moving." : "The run is waiting for you."}</p>
+      {covered && (
+        <p role="status" className="chip">
+          Autopilot is holding your seat
+        </p>
+      )}
       <button type="button" className="btn mt-2" onClick={onStay}>
         Play upright anyway
       </button>

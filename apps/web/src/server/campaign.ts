@@ -85,7 +85,11 @@ export async function getEvent(id: string): Promise<CampaignEvent | null> {
   return z.uuid().safeParse(id).success ? byId((await db()).query, id) : null;
 }
 
-export type SaveResult = { ok: true; id: string } | { ok: false; problem: "changed" | "slug" | "role" | "missing" };
+export type SaveResult = { ok: true; id: string; approvalRemoved: boolean } | { ok: false; problem: "changed" | "slug" | "role" | "missing" };
+
+/** Everything the client approves when they approve an event. */
+const contentOf = (e: Pick<CampaignEvent, "slug" | "title" | "body" | "place" | "mapId" | "environment" | "startsAt" | "endsAt">, imageId: string | null) =>
+  JSON.stringify([e.slug, e.title, e.body, e.place, e.mapId, e.environment, e.startsAt.getTime(), e.endsAt.getTime(), imageId]);
 
 export async function saveEvent(admin: Admin, id: string | null, version: number, input: EventInput, image: { id: string } | "remove" | null): Promise<SaveResult> {
   const { tx } = await db();
@@ -99,7 +103,10 @@ export async function saveEvent(admin: Admin, id: string | null, version: number
     if (clash) return { ok: false, problem: "slug" };
     const key = id ?? randomUUID();
     const imageId = image === "remove" ? null : (image?.id ?? before?.imageId ?? null);
-    const values = [key, input.slug, input.title, input.body, input.place, input.mapId, input.environment, input.startsAt.toISOString(), input.endsAt.toISOString(), imageId, input.clientApproved, admin.name];
+    // The client agreed to the old text and picture. Only a publisher can say that they agree to the new ones too.
+    const approvalRemoved = Boolean(before?.clientApproved && !can(admin, "publisher") && contentOf(before, before.imageId) !== contentOf(input, imageId));
+    const approved = input.clientApproved && !approvalRemoved;
+    const values = [key, input.slug, input.title, input.body, input.place, input.mapId, input.environment, input.startsAt.toISOString(), input.endsAt.toISOString(), imageId, approved, admin.name];
     if (before)
       await query(
         `update campaign_events set slug = $2, title = $3, body = $4, place = $5, map_id = $6, environment = $7, starts_at = $8, ends_at = $9, image_id = $10, client_approved = $11, updated_by = $12,
@@ -113,7 +120,8 @@ export async function saveEvent(admin: Admin, id: string | null, version: number
         [...values, randomBytes(9).toString("base64url")],
       );
     await audit(query, admin, before ? "update" : "create", "campaign_event", key, before, await byId(query, key));
-    return { ok: true, id: key };
+    if (approvalRemoved) await audit(query, admin, "approval_removed", "campaign_event", key, { clientApproved: true }, { clientApproved: false });
+    return { ok: true, id: key, approvalRemoved };
   });
 }
 

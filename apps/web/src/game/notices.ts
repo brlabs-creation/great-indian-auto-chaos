@@ -1,0 +1,51 @@
+import type { Role, SimEvent } from "@auto-chaos/game-core";
+import type { SeatMode, Tone } from "./store";
+
+/** Replies to one player's own button. The rest of the crew did nothing wrong and does not need to see them. */
+const PRIVATE: Partial<Record<SimEvent["type"], Role>> = { ability_denied: "chaos_manager", ping_empty: "navigator" };
+
+/** Whether the player in this seat should see and hear an event. */
+export const concerns = (e: SimEvent, seat: SeatMode): boolean => {
+  const role = PRIVATE[e.type];
+  return !role || seat === "all" || seat === role;
+};
+
+const HAZARD_NAME = { pothole: "Pothole", breaker: "Speed breaker", water: "Water", barrier: "Barrier", traffic: "Traffic" } as const;
+const ABILITY_NAME = { shield: "Jelly Shield", turbo: "Turbo", magnet: "Jelly Magnet" } as const;
+
+/** What a message on screen says about an event, or null when it needs no words. */
+export function describe(e: SimEvent): { text: string; tone: Tone; say?: boolean } | null {
+  const hazard = e.hazard ? HAZARD_NAME[e.hazard] : "";
+  switch (e.type) {
+    case "major_hit":
+      return { text: e.braced ? `${hazard} crash, but you held on` : `${hazard} crash!`, tone: "bad", say: true };
+    case "minor_hit":
+      return { text: e.braced ? `${hazard} hit, but you held on` : `${hazard} hit`, tone: "bad", say: true };
+    case "splash":
+      return { text: "Slippery!", tone: "info" };
+    case "perfect_bounce":
+      return { text: "Perfect bounce", tone: "good" };
+    case "smooth_breaker":
+      return { text: "Smooth and slow", tone: "good" };
+    case "shield_block":
+      return { text: "Shield saved you", tone: "good", say: true };
+    case "avoid_major":
+      return { text: "Close call", tone: "good" };
+    case "ping":
+      return { text: `${hazard} ahead!`, tone: "info", say: true };
+    case "ping_empty":
+      return { text: "Road looks clear", tone: "info" };
+    case "fork_entered":
+      return { text: e.risky ? "Risky shortcut!" : e.fallback ? "No call made: safe road" : "Safe road", tone: "info", say: true };
+    case "risky_complete":
+      return { text: "Shortcut survived", tone: "good", say: true };
+    case "ability_on":
+      return { text: `${ABILITY_NAME[e.ability!]} on`, tone: "good", say: true };
+    case "ability_denied":
+      return { text: `${ABILITY_NAME[e.ability!]} not ready`, tone: "info" };
+    case "objective":
+      return { text: "Crew goal done", tone: "good", say: true };
+    default:
+      return null;
+  }
+}

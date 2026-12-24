@@ -120,7 +120,9 @@ try {
   await each(pages, (p) => p.getByText("Jelly Magnet on").first().waitFor({ timeout: 4000 }));
   say("the Chaos Manager fires the magnet and all four screens see it");
   await pages[1].getByRole("button", { name: "Ping" }).tap();
-  await each(pages, (p) => p.getByText(/ahead!|Road looks clear/).first().waitFor({ timeout: 4000 }));
+  await pages[1].getByText(/ahead!|Road looks clear/).first().waitFor({ timeout: 4000 });
+  // Powers that are not ready and empty pings are nobody else's business.
+  for (const i of [0, 2, 3]) assert.equal(await pages[i].getByText("Road looks clear").count(), 0, `${SEATS[i].name} sees the Navigator's empty ping`);
   await pages[2].getByRole("button", { name: "Bounce" }).tap();
   await shot(host, "playing");
   await shot(pages[2], "playing-phone");

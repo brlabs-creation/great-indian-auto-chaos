@@ -19,6 +19,9 @@ matchMaker.controller.getCorsHeaders = (headers) => {
   return { "Access-Control-Allow-Origin": originAllowed(origin) ? (origin ?? "*") : env.allowedOrigins[0]!, Vary: "Origin" };
 };
 
+// The game never lets the server pick a room, so the ways to ask for that are closed.
+matchMaker.controller.exposedMethods = ["create", "joinById", "reconnect"];
+
 const lookups = new KeyedLimiter(30);
 
 /**

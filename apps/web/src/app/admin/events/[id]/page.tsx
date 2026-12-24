@@ -22,6 +22,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ad
   const token = event && (await qrToken(event.id));
   const link = token && `${await siteUrl()}/q/${token}`;
   const qr = link ? renderSVG(link, { border: 2, ecc: "M" }) : null;
+  const { saved, approval } = await searchParams;
   const published = event?.status === "published";
   return (
     <>
@@ -31,8 +32,13 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ad
       <h1 className="font-display text-4xl leading-tight font-extrabold">{event ? event.title : "New event"}</h1>
       {event && (
         <p role="status" className="mt-1 font-semibold text-ink-soft">
-          {(await searchParams).saved ? "Saved. " : ""}
+          {saved ? "Saved. " : ""}
           {published ? "Published." : event.status === "draft" ? "Draft. Nobody outside can see it." : "Unpublished. Nobody outside can see it."}
+        </p>
+      )}
+      {approval === "removed" && !event?.clientApproved && (
+        <p role="alert" className="mt-3 rounded-xl bg-ink px-4 py-3 font-semibold text-white">
+          The client had approved the old version. You changed it, so their approval was removed. Ask a publisher to get it approved again.
         </p>
       )}
       {event && (

@@ -2,11 +2,12 @@ import { PhaseMachine, ROLES, RULES, objectiveProgress, openFork, type Role, typ
 import { audio } from "./audio/engine";
 import { NET, type CrewState } from "@auto-chaos/shared";
 import { ControlPad, actionForKey } from "./controls";
+import { concerns, describe } from "./notices";
 import { online } from "./online/client";
 import { me, serverNow, useOnline } from "./online/store";
 import { LocalSession } from "./session/localSession";
 import type { GameSession } from "./session/session";
-import { useGame, type Fault, type Hud, type Quality, type SeatMode, type Tone } from "./store";
+import { useGame, type Fault, type Hud, type Quality, type SeatMode } from "./store";
 
 const COUNTDOWN_S = 3;
 const HUD_INTERVAL_S = 0.1;
@@ -35,50 +36,11 @@ const storage = {
   },
 };
 
-const HAZARD_NAME = { pothole: "Pothole", breaker: "Speed breaker", water: "Water", barrier: "Barrier", traffic: "Traffic" } as const;
-const ABILITY_NAME = { shield: "Jelly Shield", turbo: "Turbo", magnet: "Jelly Magnet" } as const;
-
-function describe(e: SimEvent): { text: string; tone: Tone; say?: boolean } | null {
-  const hazard = e.hazard ? HAZARD_NAME[e.hazard] : "";
-  switch (e.type) {
-    case "major_hit":
-      return { text: e.braced ? `${hazard} crash, but you held on` : `${hazard} crash!`, tone: "bad", say: true };
-    case "minor_hit":
-      return { text: e.braced ? `${hazard} hit, but you held on` : `${hazard} hit`, tone: "bad", say: true };
-    case "splash":
-      return { text: "Slippery!", tone: "info" };
-    case "perfect_bounce":
-      return { text: "Perfect bounce", tone: "good" };
-    case "smooth_breaker":
-      return { text: "Smooth and slow", tone: "good" };
-    case "shield_block":
-      return { text: "Shield saved you", tone: "good", say: true };
-    case "avoid_major":
-      return { text: "Close call", tone: "good" };
-    case "ping":
-      return { text: `${hazard} ahead!`, tone: "info", say: true };
-    case "ping_empty":
-      return { text: "Road looks clear", tone: "info" };
-    case "fork_entered":
-      return { text: e.risky ? "Risky shortcut!" : e.fallback ? "No call made: safe road" : "Safe road", tone: "info", say: true };
-    case "risky_complete":
-      return { text: "Shortcut survived", tone: "good", say: true };
-    case "ability_on":
-      return { text: `${ABILITY_NAME[e.ability!]} on`, tone: "good", say: true };
-    case "ability_denied":
-      return { text: `${ABILITY_NAME[e.ability!]} not ready`, tone: "info" };
-    case "objective":
-      return { text: "Crew goal done", tone: "good", say: true };
-    default:
-      return null;
-  }
-}
-
 /** Runs the round: phases, clock, sounds, HUD updates and settings. The scene calls tick() once per frame. */
 class Director {
   session: GameSession | null = null;
   readonly pad = new ControlPad((role, input) => {
-    if (this.phases.phase === "playing") this.session?.send(role, input);
+    if (this.phases.phase === "playing" && !this.away) this.session?.send(role, input);
   });
   /** Frame timings for the developer panel. */
   readonly perf = { fps: 0, worstMs: 0, calls: 0, triangles: 0 };
@@ -90,6 +52,8 @@ class Director {
   /** Server time when an online match starts. 0 in practice. */
   private startAt = 0;
   private beatIn = 0;
+  /** True while a screen covers the controls of an online run. This browser then stays silent, and the server lets autopilot take the seat. */
+  private away = false;
 
   constructor() {
     online.events = {
@@ -221,6 +185,20 @@ class Director {
     this.beginCountdown();
   }
 
+  /** The player cannot reach the controls now. Alone the run waits, online autopilot covers. */
+  stepAway() {
+    if (!this.isOnline) return this.pause();
+    this.pad.releaseAll();
+    this.away = true;
+  }
+
+  stepBack() {
+    this.away = false;
+    if (!this.isOnline) return this.resume();
+    // The first sign of life hands the seat back.
+    this.beatIn = 0;
+  }
+
   togglePause() {
     if (this.isOnline) return useGame.setState((s) => ({ menuOpen: !s.menuOpen }));
     if (this.phases.phase === "paused") this.resume();
@@ -284,7 +262,7 @@ class Director {
       }
       const { mode } = useGame.getState();
       this.beatIn -= dt;
-      if (this.isOnline && this.beatIn <= 0 && mode !== "all" && mode !== "watch") {
+      if (this.isOnline && this.beatIn <= 0 && !this.away && mode !== "all" && mode !== "watch") {
         this.beatIn = NET.heartbeatMs / 1000;
         this.pad.heartbeat(mode);
       }
@@ -299,6 +277,7 @@ class Director {
   }
 
   private onEvent(e: SimEvent) {
+    if (!concerns(e, useGame.getState().mode)) return;
     audio.play(e);
     if (e.type === "finish") {
       this.endIn = RESULTS_DELAY_S;

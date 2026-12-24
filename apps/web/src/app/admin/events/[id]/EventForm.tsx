@@ -75,7 +75,7 @@ export function EventForm({ event, maps, readOnly, canApprove }: { event: EventV
           {!canApprove && event.clientApproved && <input type="hidden" name="clientApproved" value="on" />}
           <span>
             The client has approved this in writing
-            <span className="block text-sm font-normal text-ink-soft">Until then the public page labels it as demo content. Only a publisher can tick this.</span>
+            <span className="block text-sm font-normal text-ink-soft">Until then the public page labels it as demo content. Only a publisher can tick this.{!canApprove && event.clientApproved && " If you change anything the public sees, this approval is removed."}</span>
           </span>
         </label>
         <div className="sm:col-span-2">

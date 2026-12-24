@@ -11,6 +11,7 @@ import {
   Player,
   SimSnapshot,
   cleanName,
+  freeName,
   writeSim,
   CREW_NAME_MAX,
   type ActionError,
@@ -64,6 +65,8 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
   private campaign = "";
   private lobbySince = Date.now();
   private crewNamed = false;
+  /** True while this room takes up one of the `maxRooms` places. */
+  private counted = false;
 
   override messages = {
     input: (client: CrewClient, raw: unknown) => this.onInput(client, raw),
@@ -79,7 +82,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       const clean = cleanName(name);
       if (!clean) return "bad_payload";
       if (isRude(clean, env.blockedWords)) return "rude_name";
-      this.player(client.sessionId)!.name = clean;
+      this.player(client.sessionId)!.name = this.freeName(clean, client.sessionId);
       return null;
     }),
     look: this.action(lookMessage, (client, { look }) => {
@@ -125,12 +128,15 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     const path = typeof context.req?.url === "string" ? context.req.url : "";
     if (path.includes("/create/")) {
       if (!creates.take(from)) throw new ServerError(429, "too_many_requests");
-      if (metrics.rooms >= env.maxRooms) throw new ServerError(503, "server_full");
     } else if (!joins.take(from)) throw new ServerError(429, "too_many_requests");
     return true;
   }
 
   override async onCreate(raw: unknown) {
+    // Taken before the first wait, so two rooms made at the same moment cannot both get the last place.
+    if (metrics.rooms >= env.maxRooms) throw new ServerError(503, "server_full");
+    metrics.rooms++;
+    this.counted = true;
     const options = createOptions.safeParse(raw ?? {});
     if (!options.success) throw new ServerError(400, "bad_payload");
     const { challenge: challengeId } = options.data;
@@ -148,7 +154,6 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     this.roomId = code;
     this.hash = hashRoom(code);
     void this.setPrivate();
-    metrics.rooms++;
     metrics.add("rooms_created");
 
     const s = this.state;
@@ -191,6 +196,10 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     return [...this.state.players.entries()] as [string, Player][];
   }
 
+  private freeName(name: string, id: string) {
+    return freeName(name, this.everyone().filter(([other]) => other !== id).map(([, p]) => p.name));
+  }
+
   private inLobby() {
     return this.state.phase === "waiting" || this.state.phase === "ready";
   }
@@ -205,7 +214,7 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
     const p = new Player();
     p.order = this.joined++;
     const wanted = options.success ? cleanName(options.data.name) : "";
-    p.name = wanted && !isRude(wanted, env.blockedWords) ? wanted : `Player ${p.order + 1}`;
+    p.name = this.freeName(wanted && !isRude(wanted, env.blockedWords) ? wanted : `Player ${p.order + 1}`, client.sessionId);
     p.look = ((options.success && options.data.look) || "none") as Look;
     p.role = "";
     p.ready = false;
@@ -552,7 +561,10 @@ export class CrewRoom extends Room<{ state: CrewState; client: CrewClient }> {
       metrics.add("matches_abandoned");
       log.warn("match_abandoned", { room: this.hash, matchId: this.match.id, tick: this.match.sim.tick });
     }
-    metrics.rooms--;
+    // Also runs when onCreate refused the room.
+    if (this.counted) metrics.rooms--;
+    this.counted = false;
+    if (!this.hash) return;
     metrics.add("rooms_closed");
     log.info("room_closed", { room: this.hash });
   }

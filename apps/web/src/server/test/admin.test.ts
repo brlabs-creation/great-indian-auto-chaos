@@ -64,6 +64,33 @@ describe("campaign events", () => {
     await expect(query("update admin_audit_log set action = 'x'")).rejects.toThrow(/only be added/);
   });
 
+  it("drops the client's approval when an editor changes what they approved", async () => {
+    const approved = { slug: "approved", clientApproved: true };
+    const saved = await saveEvent(boss, null, 0, input(approved), null);
+    if (!saved.ok) throw new Error(saved.problem);
+    const { id } = saved;
+    const save = async (who: Admin, change: object) => {
+      const event = (await getEvent(id))!;
+      const result = await saveEvent(who, id, event.version, input({ startsAt: form().startsAt, ...approved, ...change }), null);
+      return { result, approved: (await getEvent(id))!.clientApproved };
+    };
+    // Saving without a change keeps it.
+    expect(await save(editor, {})).toMatchObject({ result: { ok: true, approvalRemoved: false }, approved: true });
+    for (const change of [{ title: "Changed" }, { body: "Free jelly for all" }, { place: "Elsewhere" }, { environment: "day" }, { endsAt: local(5) }, { slug: "approved-2" }]) {
+      expect(await save(editor, change), JSON.stringify(change)).toMatchObject({ result: { ok: true, approvalRemoved: true }, approved: false });
+      // Only a publisher can say yes again, and that counts as a new approval of the new text.
+      expect(await save(boss, change)).toMatchObject({ result: { ok: true, approvalRemoved: false }, approved: true });
+      expect(await save(boss, {})).toMatchObject({ approved: true });
+    }
+    const event = (await getEvent(id))!;
+    expect(await saveEvent(editor, id, event.version, input({ ...approved, clientApproved: false }), null)).toEqual({ ok: false, problem: "role" });
+    const { query } = await db();
+    const log = await query<{ admin_name: string }>("select admin_name from admin_audit_log where action = 'approval_removed' and entity_id = $1", [id]);
+    expect(log).toHaveLength(6);
+    expect(new Set(log.map((r) => r.admin_name))).toEqual(new Set(["ed"]));
+    await query("delete from campaign_events where id = $1", [id]);
+  });
+
   it("accepts only its own QR codes, while the event is live", async () => {
     const { id } = (await allEvents())[0]!;
     const token = (await qrToken(id))!;

@@ -5,6 +5,9 @@ import { PlayLink, TrackView } from "@/components/Track";
 import { Footer } from "@/components/site";
 import { JellyIcon } from "@/game/ui/JellyIcon";
 import { ROLE_COPY } from "@/game/ui/copy";
+import { preview } from "@/server/site";
+
+export const generateMetadata = () => preview("The Great Indian Auto Chaos", "One auto. Four friends. Zero coordination. Get to the dhaba with the jelly still on the roof.", "/");
 
 export default function Home() {
   return (

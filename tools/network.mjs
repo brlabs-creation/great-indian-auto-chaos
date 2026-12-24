@@ -116,9 +116,26 @@ const checks = {
     await shot(late, "already-driving");
     await late.context().close();
 
+    // An upright phone cannot play, so autopilot covers its seat until the phone is turned.
+    const covered = host.getByText("Friend 1 is away. Autopilot is Navigator");
     await pages[1].getByText("your crew is already moving").waitFor();
+    await host.getByRole("group", { name: /controls/ }).first().waitFor({ timeout: 10000 });
+    // Slowly, so the run lasts longer than a lost seat is held.
+    await host.keyboard.down("ArrowDown");
+    const lost = pages[2];
+    await lost.context().setOffline(true);
+    await lost.evaluate(() => window.__dropSocket());
+    await lost.getByRole("alert", { name: "Reconnecting" }).waitFor();
+    await covered.waitFor({ timeout: 6000 });
+    await pages[1].getByText("Autopilot is holding your seat").waitFor({ timeout: 2000 });
     await shot(pages[1], "turn-phone");
+    await pages[1].setViewportSize({ width: 844, height: 390 });
+    await covered.waitFor({ state: "detached", timeout: 2000 });
+    await pages[1].getByRole("group", { name: "Navigator controls" }).first().waitFor();
+    await pages[1].setViewportSize(PHONE.viewport);
+    await covered.waitFor({ timeout: 6000 });
     await button(pages[1], "Play upright anyway").click();
+    await covered.waitFor({ state: "detached", timeout: 2000 });
     await pages[1].getByRole("group", { name: /controls/ }).first().waitFor({ timeout: 10000 });
     await shot(pages[1], "playing-upright");
 
@@ -127,15 +144,13 @@ const checks = {
     await shot(host, "online-menu");
     await button(host, "Back to the auto").click();
 
-    const lost = pages[2];
-    await lost.context().setOffline(true);
-    await lost.evaluate(() => window.__dropSocket());
-    await lost.getByRole("alert", { name: "Reconnecting" }).waitFor();
     await alert(lost, "You lost the crew");
     await shot(lost, "seat-lost");
     await host.getByText("Friend 2 left. Autopilot is Jelly Master").waitFor({ timeout: 20000 });
     await shot(host, "friend-left");
     await lost.context().setOffline(false);
+    // Late retries must not bring the old "Connection lost" screen back.
+    await lost.waitForTimeout(2500);
     await button(lost, "Back to the start").click();
     await button(lost, "Make a room").waitFor();
 

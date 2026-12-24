@@ -5,9 +5,18 @@ import { isPlayable, type Challenge } from "@auto-chaos/shared";
 import { GameApp } from "@/game/ui/GameApp";
 import { UNLOCK_COOKIE, publicEvents, readUnlocks } from "@/server/campaign";
 import { getChallenge, sameRules } from "@/server/challenges";
-import { quietly } from "@/server/site";
+import { preview, quietly } from "@/server/site";
 
-export const metadata: Metadata = { title: "Play · The Great Indian Auto Chaos" };
+/** An invite says nothing about the room: no code, no names, and no claim about free seats, which would be out of date. It has no `og:url`, because some apps would then share that address without the room. */
+export async function generateMetadata({ searchParams }: PageProps<"/play">): Promise<Metadata> {
+  const invited = Boolean((await searchParams).room);
+  return {
+    title: "Play · The Great Indian Auto Chaos",
+    ...(invited
+      ? { robots: { index: false }, ...(await preview("Your crew is waiting", "Hop into the auto. Four friends, one steering wheel, one very wobbly jelly.")) }
+      : await preview("The Great Indian Auto Chaos", "One auto. Four friends. Zero coordination. Play free in your browser.", "/play")),
+  };
+}
 
 const text = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
 

@@ -33,6 +33,8 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,
+  // Some chat apps read only the first part of a page, so titles and preview pictures always come first.
+  htmlLimitedBots: /.*/,
   experimental: { serverActions: { bodySizeLimit: "7mb" } },
   async headers() {
     return [

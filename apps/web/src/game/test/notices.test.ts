@@ -1,0 +1,18 @@
+import type { SimEvent } from "@auto-chaos/game-core";
+import { describe, expect, it } from "vitest";
+import { concerns } from "../notices";
+import type { SeatMode } from "../store";
+
+const event = (type: SimEvent["type"]) => ({ type, points: 0 }) as SimEvent;
+const seats: SeatMode[] = ["driver", "navigator", "jelly_master", "chaos_manager", "all", "watch"];
+const who = (type: SimEvent["type"]) => seats.filter((seat) => concerns(event(type), seat));
+
+describe("who sees a message", () => {
+  it("shows a refused power only to the Chaos Manager, and an empty ping only to the Navigator", () => {
+    expect(who("ability_denied")).toEqual(["chaos_manager", "all"]);
+    expect(who("ping_empty")).toEqual(["navigator", "all"]);
+  });
+  it("shows everything else to everyone", () => {
+    for (const type of ["ability_on", "ping", "major_hit", "perfect_bounce", "fork_entered"] as const) expect(who(type)).toEqual(seats);
+  });
+});

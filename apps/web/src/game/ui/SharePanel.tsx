@@ -11,9 +11,9 @@ export function SharePanel({ id, crewName, type }: { id: string; crewName: strin
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const panel = useRef<HTMLElement>(null);
-  // The panel opens below the result. Bring its buttons into view.
+  // On a small screen the panel can open below the edge. Bring its buttons into view.
   useEffect(() => {
-    panel.current?.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    panel.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, []);
   const url = `${location.origin}/c/${id}`;
   const card = `/c/${id}/card`;

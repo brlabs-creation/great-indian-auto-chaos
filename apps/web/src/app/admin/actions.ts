@@ -54,7 +54,7 @@ export async function submitEvent(_: FormState, form: FormData): Promise<FormSta
   const result = await saveEvent(admin, id.success ? id.data : null, Number(values.version) || 0, parsed.data, image);
   if (!result.ok) return { error: PROBLEM[result.problem], values };
   revalidatePath("/admin", "layout");
-  redirect(`/admin/events/${result.id}?saved=1`);
+  redirect(`/admin/events/${result.id}?saved=1${result.approvalRemoved ? "&approval=removed" : ""}`);
 }
 
 const uuid = (form: FormData, name = "id") => z.uuid().parse(form.get(name));

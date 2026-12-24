@@ -43,6 +43,14 @@ export const cleanName = (raw: unknown, max = NAME_MAX): string =>
     ? Array.from(raw.normalize("NFC").replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim()).slice(0, max).join("").trim()
     : "";
 
+/** The same name, or with a number when somebody already uses it: "Asha 2". Never longer than NAME_MAX. */
+export function freeName(name: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((t) => t.toLowerCase()));
+  let free = name;
+  for (let n = 2; used.has(free.toLowerCase()); n++) free = `${cleanName(name, NAME_MAX - String(n).length - 1)} ${n}`;
+  return free;
+}
+
 /** Close codes 4011 and up are free for applications. */
 export const CLOSE = { roomExpired: 4011, serverError: 4012 } as const;
 

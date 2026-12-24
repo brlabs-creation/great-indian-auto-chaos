@@ -46,6 +46,25 @@ async function until(page, condition) {
 }
 
 const checks = {
+  async "shared links have a preview, and an invite gives nothing away"() {
+    for (const [path, title] of [["/", "The Great Indian Auto Chaos"], ["/play?room=QWERTY", "Your crew is waiting"]]) {
+      const head = (await (await fetch(BASE + path)).text()).split("</head>")[0];
+      const tag = (name) => new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)"`).exec(head)?.[1];
+      for (const kind of ["og", "twitter"]) {
+        assert.equal(tag(`${kind}:title`), title);
+        assert.ok(tag(`${kind}:description`));
+        assert.match(tag(`${kind}:image`), /^https?:\/\//);
+      }
+      assert.equal(tag("twitter:card"), "summary_large_image");
+      const previews = [...head.matchAll(/<meta (?:property|name)="(?:og|twitter):[^>]*>/g)].join("");
+      assert.ok(!/QWERTY|seat/i.test(previews), previews);
+      const picture = await fetch(new URL(new URL(tag("og:image")).pathname, BASE));
+      assert.equal(picture.headers.get("content-type"), "image/jpeg");
+      const bytes = new Uint8Array(await picture.arrayBuffer());
+      assert.ok(bytes.length < 300_000, `${bytes.length} bytes`);
+    }
+  },
+
   async "keyboard steers, pause freezes the run"() {
     const page = await open();
     await start(page, "Driver");

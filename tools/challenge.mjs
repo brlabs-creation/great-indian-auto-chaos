@@ -100,6 +100,20 @@ const tryHard = (pages) => {
   return () => (on = false);
 };
 
+/** The headline and the main button must be on screen without scrolling, and nothing may cover them. */
+const inSight = (p, state) =>
+  p.waitForTimeout(700).then(async () => {
+    const hidden = await p.getByRole("dialog", { name: "Results" }).evaluate((dialog) =>
+      [dialog.querySelector("h2"), [...dialog.querySelectorAll(".btn-main")].find((b) => b.getClientRects().length)].flatMap((el) => {
+        if (!el) return ["no element"];
+        const r = el.getBoundingClientRect();
+        const seen = [r.top + 3, r.bottom - 3].every((y) => el.contains(document.elementFromPoint(r.left + 12, y)));
+        return seen ? [] : [`"${el.textContent}" (${Math.round(r.top)} to ${Math.round(r.bottom)})`];
+      }),
+    );
+    if (hidden.length) problems.push(`Results ${state} at ${p.viewportSize().width}x${p.viewportSize().height}: ${hidden.join(" and ")} not in sight`);
+  });
+
 const signed = async (path, body) => {
   const text = JSON.stringify(body);
   const time = String(Date.now());
@@ -123,12 +137,14 @@ async function challengeLoop() {
   host.expectErrors = false;
   assert.ok(first > 0);
   assert.equal(new Set(await each(pages, score)).size, 1);
+  await each(pages, (p) => inSight(p, "before sharing"));
   await pages[1].getByRole("button", { name: "Challenge another crew" }).click();
   await each(pages, (p) => p.getByRole("region", { name: "Your challenge" }).waitFor({ timeout: 10000 }));
   const link = `http://${(await host.getByRole("region", { name: "Your challenge" }).locator("p").first().textContent()).trim()}`;
   assert.match(link, /\/c\/[A-Za-z0-9_-]{22}$/);
   await host.waitForFunction(() => document.querySelector("section[aria-label='Your challenge'] img")?.naturalWidth === 1200, null, { timeout: 10000 });
   await host.waitForTimeout(700);
+  await each(pages, (p) => inSight(p, "with the challenge panel"));
   await each(pages, (p, i) => shot(p, `result-first-${i}`));
   await host.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await host.getByRole("button", { name: "Copy link" }).click();
@@ -172,6 +188,7 @@ async function challengeLoop() {
   const wanted = second > first ? "won" : second < first ? "lost" : "tied";
   await each(rivals, (p) => p.locator(`[data-outcome=${wanted}]`).waitFor({ timeout: 10000 }));
   await shot(rival, `result-${wanted}`);
+  await each(rivals, (p) => inSight(p, wanted));
   await shot(rivals[2], `result-${wanted}-phone`);
   say(`second try scored ${second}: ${wanted}`);
   await rival.getByRole("button", { name: "Challenge another crew" }).click();
