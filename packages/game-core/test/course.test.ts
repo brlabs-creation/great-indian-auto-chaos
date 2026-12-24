@@ -52,6 +52,25 @@ describe("course generation", () => {
     }
   });
 
+  it("starts gently: wider gaps and fewer solid hazards in the first quarter", () => {
+    const quarter = RULES.courseLength / 4;
+    const rows = { first: [] as number[], later: [] as number[] };
+    let [early, late] = [0, 0];
+    for (const seed of seeds) {
+      const main = createCourse(seed).hazards.filter((h) => h.branch === 0);
+      const places = [...new Set(main.filter((h) => h.kind !== "traffic").map((h) => h.s))];
+      for (const [i, s] of places.entries()) {
+        const gap = s - (places[i - 1] ?? s);
+        if (gap > 0 && gap < 60) (s < quarter ? rows.first : rows.later).push(gap);
+      }
+      early += main.filter((h) => h.major && h.s < quarter).length;
+      late += main.filter((h) => h.major && h.s >= quarter).length / 3;
+    }
+    const mean = (v: number[]) => v.reduce((a, b) => a + b) / v.length;
+    expect(mean(rows.first)).toBeGreaterThan(mean(rows.later) * 1.25);
+    expect(early).toBeLessThan(late * 0.4);
+  });
+
   it("puts traffic on every road", () => {
     const counts = seeds.map((seed) => createCourse(seed).hazards.filter((h) => h.kind === "traffic").length);
     expect(Math.min(...counts)).toBeGreaterThan(0);

@@ -9,7 +9,7 @@ const approach = (v: number, target: number, step: number) => (v < target ? Math
 const cool = (v: number) => Math.max(0, v - DT);
 
 export function createSim(course: Course): SimState {
-  const ability = (id: AbilityId) => ({ charges: R.abilities[id].charges, cooldown: 0, active: 0 });
+  const ability = (id: AbilityId) => ({ charges: R.abilities[id].charges, cooldown: 0, active: 0, used: 0 });
   return {
     tick: 0,
     elapsed: 0,
@@ -22,12 +22,16 @@ export function createSim(course: Course): SimState {
     stability: R.jelly.max,
     air: 0,
     bounceCooldown: 0,
+    streak: 0,
     hitCooldown: 0,
     slip: 0,
     branch: 0,
     forkIndex: 0,
     routeChoice: null,
     pingCooldown: 0,
+    mark: null,
+    markUntil: 0,
+    markCooldown: 0,
     abilities: { shield: ability("shield"), turbo: ability("turbo"), magnet: ability("magnet") },
     selectedAbility: "shield",
     hazards: course.hazards.map(() => 0),
@@ -89,6 +93,7 @@ export function stepSim(course: Course, st: SimState, c: Controls): SimEvent[] {
   st.hitCooldown = cool(st.hitCooldown);
   st.slip = cool(st.slip);
   st.pingCooldown = cool(st.pingCooldown);
+  st.markCooldown = cool(st.markCooldown);
 
   // Chaos Manager
   for (const id of ABILITIES) {
@@ -107,6 +112,7 @@ export function stepSim(course: Course, st: SimState, c: Controls): SimEvent[] {
       a.charges--;
       a.active = R.abilities[id].durationS;
       a.cooldown = R.abilities[id].cooldownS;
+      a.used = st.tick;
       st.stats.abilitiesUsed++;
       emit("ability_on", 0, { ability: id });
     } else {
@@ -147,6 +153,11 @@ export function stepSim(course: Course, st: SimState, c: Controls): SimEvent[] {
     st.air = R.jelly.bounceAirS;
     st.bounceCooldown = R.jelly.bounceCooldownS;
     emit("bounce");
+  } else if (c.bounce && st.bounceCooldown < R.jelly.bounceCooldownS - R.jelly.bounceGraceS) {
+    // Without a price, hammering the button would beat good timing.
+    st.stability -= R.jelly.earlyBounce;
+    st.streak = 0;
+    emit("bounce_early");
   }
   if (st.air === 0) {
     const lateralAccel = (st.lateralVelocity - before) / DT;
@@ -190,6 +201,7 @@ export function stepSim(course: Course, st: SimState, c: Controls): SimEvent[] {
     st.drops[d.id] = true;
     st.stats.drops++;
     emit("drop", R.score.drop, { dropId: d.id });
+    if (st.stats.drops % R.abilities.dropsPerCharge === 0) recharge(st, emit);
   }
 
   // Survival points and the crew objective
@@ -220,6 +232,14 @@ export function stepSim(course: Course, st: SimState, c: Controls): SimEvent[] {
   return events;
 }
 
+/** Gives back one charge of the power that was used longest ago, never more than a run starts with. */
+function recharge(st: SimState, emit: Emit): void {
+  const [oldest] = ABILITIES.filter((id) => st.abilities[id].charges < R.abilities[id].charges).sort((a, b) => st.abilities[a].used - st.abilities[b].used);
+  if (!oldest) return;
+  st.abilities[oldest].charges++;
+  emit("recharge", 0, { ability: oldest });
+}
+
 type Emit = (type: SimEventType, points?: number, extra?: Partial<SimEvent>) => void;
 
 function navigatorStep(course: Course, st: SimState, c: Controls, emit: Emit): void {
@@ -239,14 +259,25 @@ function navigatorStep(course: Course, st: SimState, c: Controls, emit: Emit): v
     }
     if (st.branch !== 0 && st.s >= fork.end) {
       const risky = st.branch === (fork.risky === "left" ? -1 : 1);
+      const chosen = st.routeChoice !== null;
       st.branch = 0;
       st.routeChoice = null;
       st.forkIndex++;
       if (risky) {
         st.stats.riskyRoutes++;
         emit("risky_complete", R.score.riskyShortcut);
-      }
+      } else if (chosen) emit("safe_complete", R.score.safeRoad);
     }
+  }
+
+  if (st.mark !== null && st.s >= st.markUntil) st.mark = null;
+  if (c.mark !== null && st.markCooldown === 0) {
+    const next = course.hazards.find((h) => h.kind !== "water" && h.s > st.s + R.navigator.markFrom && h.s < st.s + R.navigator.markMetres && sharesRoad(st.branch, h.branch));
+    const until = next ? next.s : st.s + R.navigator.markMetres;
+    if (c.mark !== st.mark || until !== st.markUntil) emit("mark", 0, { lane: c.mark });
+    st.mark = c.mark;
+    st.markUntil = until;
+    st.markCooldown = R.navigator.markCooldownS;
   }
 
   if (c.ping && st.pingCooldown === 0) {
@@ -303,7 +334,8 @@ function hazardStep(st: SimState, h: Hazard, shielded: boolean, turbo: boolean, 
   if (!h.major && st.air > 0) {
     st.hazards[h.id] = 3;
     st.stats.perfectBounces++;
-    emit("perfect_bounce", R.score.perfectBounce, info);
+    const pay = R.score.perfectBounce;
+    emit("perfect_bounce", pay[Math.min(st.streak, pay.length - 1)], { ...info, streak: ++st.streak });
     return;
   }
   if (h.kind === "breaker" && st.speed < R.hits.breakerSafeSpeed) {
@@ -336,6 +368,7 @@ function hazardStep(st: SimState, h: Hazard, shielded: boolean, turbo: boolean, 
     emit("major_hit", R.score.majorHit, { ...info, braced });
   } else {
     st.stats.minorHits++;
+    st.streak = 0;
     st.stability -= R.hits.minorStability * hurt;
     st.speed *= R.auto.minorHitSpeedFactor;
     st.leanVelocity += kick * 0.9;

@@ -1,9 +1,9 @@
-import { ABILITIES, createSim, neutralControls, type AbilityId, type Branch, type Controls, type Course, type EndReason, type HazardStatus, type Role, type Side, type SimState } from "@auto-chaos/game-core";
+import { ABILITIES, createSim, neutralControls, type AbilityId, type Branch, type Controls, type Course, type EndReason, type HazardStatus, type Lane, type Role, type Side, type SimState } from "@auto-chaos/game-core";
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import type { Look } from "./looks";
 import type { PlayerStatus, RoomPhase } from "./protocol";
 
-const Ability = schema({ charges: t.uint8(), cooldown: t.float32(), active: t.float32() }, "Ability");
+const Ability = schema({ charges: t.uint8(), cooldown: t.float32(), active: t.float32(), used: t.uint16() }, "Ability");
 
 const Stats = schema(
   {
@@ -36,12 +36,17 @@ export const SimSnapshot = schema(
     stability: t.float32(),
     air: t.float32(),
     bounceCooldown: t.float32(),
+    streak: t.uint8(),
     hitCooldown: t.float32(),
     slip: t.float32(),
     branch: t.int8(),
     forkIndex: t.uint8(),
     routeChoice: t.string(),
     pingCooldown: t.float32(),
+    /** -1, 0 or 1. 2 means no lane is marked. */
+    mark: t.int8(),
+    markUntil: t.float32(),
+    markCooldown: t.float32(),
     shield: Ability,
     turbo: Ability,
     magnet: Ability,
@@ -114,13 +119,15 @@ export const CrewState = schema(
 );
 export type CrewState = SchemaType<typeof CrewState>;
 
-const NUMBERS = ["tick", "s", "x", "lateralVelocity", "speed", "lean", "leanVelocity", "stability", "air", "bounceCooldown", "hitCooldown", "slip", "forkIndex", "pingCooldown", "score", "surviveSeconds"] as const;
+const NO_MARK = 2;
+const NUMBERS = ["tick", "s", "x", "lateralVelocity", "speed", "lean", "leanVelocity", "stability", "air", "bounceCooldown", "streak", "markUntil", "markCooldown", "hitCooldown", "slip", "forkIndex", "pingCooldown", "score", "surviveSeconds"] as const;
 
 /** Copies the running simulation into the synced state. Unchanged values cost nothing on the wire. */
 export function writeSim(out: SimSnapshot, st: Readonly<SimState>, controls: Readonly<Controls>): void {
   for (const key of NUMBERS) out[key] = st[key];
   out.branch = st.branch;
   out.routeChoice = st.routeChoice ?? "";
+  out.mark = st.mark ?? NO_MARK;
   out.selectedAbility = st.selectedAbility;
   out.objectiveDone = st.objectiveDone;
   out.finished = st.finished ?? "";
@@ -141,10 +148,11 @@ export function readSim(course: Course, from: SimSnapshot, dt: number): { state:
   state.elapsed = from.tick * dt;
   state.branch = from.branch as Branch;
   state.routeChoice = (from.routeChoice || null) as Side | null;
+  state.mark = from.mark === NO_MARK ? null : (from.mark as Lane);
   state.selectedAbility = (from.selectedAbility || "shield") as AbilityId;
   state.objectiveDone = from.objectiveDone;
   state.finished = (from.finished || null) as EndReason | null;
-  for (const id of ABILITIES) state.abilities[id] = { charges: from[id].charges, cooldown: from[id].cooldown, active: from[id].active };
+  for (const id of ABILITIES) state.abilities[id] = { charges: from[id].charges, cooldown: from[id].cooldown, active: from[id].active, used: from[id].used };
   for (const key of Object.keys(state.stats) as (keyof SimState["stats"])[]) state.stats[key] = from.stats[key];
   state.hazards = Array.from(from.hazards, (v) => v as HazardStatus);
   state.drops = Array.from(from.drops, Boolean);

@@ -145,6 +145,15 @@ export class AudioEngine {
       case "perfect_bounce":
         for (const [i, f] of [659, 988].entries()) this.tone({ type: "triangle", from: f, at: i * 0.07, length: 0.2, gain: 0.16 });
         break;
+      case "bounce_early":
+        this.tone({ from: 260, to: 150, length: 0.16, gain: 0.14 });
+        break;
+      case "mark":
+        this.tone({ type: "triangle", from: 740, to: 880, length: 0.09, gain: 0.1 });
+        break;
+      case "recharge":
+        for (const [i, f] of [440, 660, 880].entries()) this.tone({ type: "triangle", from: f, at: i * 0.06, length: 0.14, gain: 0.12 });
+        break;
       case "smooth_breaker":
         this.tone({ from: 110, to: 75, length: 0.16, gain: 0.25 });
         break;
@@ -175,6 +184,7 @@ export class AudioEngine {
         this.tone({ from: 520, to: 240, length: 0.2, gain: 0.09 });
         break;
       case "risky_complete":
+      case "safe_complete":
       case "objective":
         for (const [i, f] of [523, 659, 784, 1047].entries()) this.tone({ type: "triangle", from: f, at: i * 0.08, length: 0.28, gain: 0.15 });
         break;

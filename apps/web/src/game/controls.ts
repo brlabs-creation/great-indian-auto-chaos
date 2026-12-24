@@ -2,7 +2,7 @@ import type { AbilityId, Role, RoleInputs } from "@auto-chaos/game-core";
 import type { SeatMode } from "./store";
 
 export type HeldAction = "steer_left" | "steer_right" | "brake" | "balance_left" | "balance_right";
-export type TapAction = "route_left" | "route_right" | "ping" | "bounce" | "shield" | "turbo" | "magnet" | "activate";
+export type TapAction = "route_left" | "route_right" | "ping" | "mark_left" | "mark_middle" | "mark_right" | "bounce" | "shield" | "turbo" | "magnet" | "activate";
 export type Action = HeldAction | TapAction;
 
 const ROLE_OF: Record<Action, Role> = {
@@ -12,6 +12,9 @@ const ROLE_OF: Record<Action, Role> = {
   route_left: "navigator",
   route_right: "navigator",
   ping: "navigator",
+  mark_left: "navigator",
+  mark_middle: "navigator",
+  mark_right: "navigator",
   balance_left: "jelly_master",
   balance_right: "jelly_master",
   bounce: "jelly_master",
@@ -41,7 +44,7 @@ const KEYS: Record<string, Action> = {
 /** With only one role to play, arrows and Space always do the obvious thing. */
 const SOLO_KEYS: Record<Role, Record<string, Action>> = {
   driver: { ArrowLeft: "steer_left", ArrowRight: "steer_right", ArrowDown: "brake", Space: "brake" },
-  navigator: { ArrowLeft: "route_left", ArrowRight: "route_right", ArrowUp: "ping", Space: "ping" },
+  navigator: { ArrowLeft: "route_left", ArrowRight: "route_right", ArrowUp: "ping", Space: "ping", Digit1: "mark_left", Digit2: "mark_middle", Digit3: "mark_right" },
   jelly_master: { KeyA: "balance_left", KeyD: "balance_right", KeyW: "bounce", Space: "bounce" },
   chaos_manager: { ArrowLeft: "shield", ArrowUp: "turbo", ArrowRight: "magnet", Space: "activate" },
 };
@@ -80,6 +83,12 @@ export class ControlPad {
         return this.send("navigator", { routeChoice: "right" });
       case "ping":
         return this.send("navigator", { ping: true });
+      case "mark_left":
+        return this.send("navigator", { mark: -1 });
+      case "mark_middle":
+        return this.send("navigator", { mark: 0 });
+      case "mark_right":
+        return this.send("navigator", { mark: 1 });
       case "bounce":
         return this.send("jelly_master", { bounce: true });
       case "shield":

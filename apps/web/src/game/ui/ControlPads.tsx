@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 import type { Action } from "../controls";
 import { director } from "../director";
 import { useGame, type SeatMode } from "../store";
+import { LaneMap } from "./LaneMap";
 import { ROLE_COPY } from "./copy";
 
 type PadProps = {
@@ -99,7 +100,8 @@ function useHalves(role: Role, small: boolean, solo: boolean): [React.ReactNode,
           <Pad small={small} action="route_left" label="Go left" hint={solo ? "←" : "Q"} icon={Undo2} wait={open ? 0 : 1} live={open && !choice} chosen={choice === "left"} detail={open ? "road splits now" : "no split ahead"} />
           <Pad small={small} action="route_right" label="Go right" hint={solo ? "→" : "E"} icon={Redo2} wait={open ? 0 : 1} live={open && !choice} chosen={choice === "right"} detail={open ? "road splits now" : "no split ahead"} />
         </Group>,
-        <Group key="r" role={role}>
+        <Group key="r" role={role} className="flex-col items-end!">
+          {solo && <LaneMap />}
           <Pad small={small} action="ping" label="Ping" hint={solo ? "↑" : "W"} icon={Siren} wait={(hud?.pingCooldown ?? 0) / RULES.navigator.pingCooldownS} />
         </Group>,
       ];

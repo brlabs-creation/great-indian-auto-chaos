@@ -103,3 +103,43 @@ The rules cost almost nothing. Sending updates is the expensive part. The player
 ## 6. What only real players can answer
 
 Is it funny? Do four friends talk to each other? Is Chaos Manager bored? Do they press "Go again"? Do they send the challenge? The analytics events for the last two exist (see [ANALYTICS.md](../ANALYTICS.md)) but hold no real data yet.
+
+## 7. Rules slice-3 (fix prompt 1, 24 December 2026)
+
+Still **simulated players**, not people. The made-up crews changed too, so read the new table by itself: the Navigator now also uses the lane map (misreading a row half as often as they would overlook something on the road), and the Driver follows a mark unless something closer is in the way.
+
+| Rule | slice-2 | slice-3 | Why |
+| --- | --- | --- | --- |
+| Perfect bounce | 50 | 25, 50, then 75 in a row | Timing should beat luck |
+| Bounce pressed while recharging | free | costs 0.35 jelly and ends the row. The first 0.35 s after a bounce are free | Hammering the button was the best strategy in an outside audit |
+| Lane map and marks | none | Navigator only, 170 m ahead. A mark holds until the next obstacle | Something only the Navigator can do |
+| Safe road, chosen | 0 | 75. Nothing when nobody decides | Both roads are a real choice |
+| Every 25 jelly drops | nothing | one charge back for the power used longest ago, up to three | Links the Chaos Manager to the Driver |
+| First quarter of the road | same as the rest | gaps 45% wider, few barriers, no traffic | Kinder first minute, equal for rivals |
+| Jelly healing | 1.8 a second | 0.2 | Regular crews won 99% of runs otherwise |
+| Tilting | 8 a second | 4 | New crews lost most of their jelly here |
+| Bump | 11 | 3 (the 50 points stay) | Same |
+| Crash | 24 | 21.5 | Crashes now decide a run |
+| Crash after a ping | 60% | 80% | Regular crews became too safe |
+
+| Simulated crew | slice-2 arrives | slice-3 arrives | slice-2 mean score | slice-3 mean | slice-3 median |
+| --- | --- | --- | --- | --- | --- |
+| First-timers | 48% | 60% | 3,122 | 3,277 | 3,320 |
+| Regulars | 96% | 91% | 4,429 | 4,336 | 4,445 |
+| Experts | 100% | 100% | 5,300 | 5,308 | 5,345 |
+| Mixed (first-time driver) | 93% | 73% | 3,780 | 3,644 | 3,735 |
+
+slice-2 numbers: 240 roads for each crew. slice-3: 960.
+
+| Target | Result | Met |
+| --- | --- | --- |
+| First-timers arrive 60 to 75% | 60% | yes, at the lower edge |
+| Regulars arrive 80 to 92% | 91% | yes, at the upper edge |
+| Hammering bounce scores less than playing properly | median 2,725 against 4,445, 14% arrive | yes |
+| Any idle seat lowers the median by 10% or more | Driver −33%, Navigator −29%, Jelly Master −54%, Chaos Manager −25% | yes |
+
+**The trade-off.** New and regular crews are close together: whatever helps one helps the other. Both targets fit only when crashes matter a lot and healing hardly at all. If real first-timers struggle, widen `gentleStart.spacing` first, because it helps them most.
+
+**What the marks are worth.** Little, for made-up players: first-timers who ignore them arrive 57% instead of 60%, regulars 90% instead of 91%. The arrival rate without a Navigator is still high (98%), because that crew never takes a risky road. The seat pays in points, not in safety. Whether friends enjoy calling lanes is a question for real people.
+
+**The map is a hint, not a secret.** Every browser receives the whole road, so that steering can react at once. Someone who changes their own browser could show the map in another seat. It wins nothing the Navigator would not have told them.

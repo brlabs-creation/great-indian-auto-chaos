@@ -1,4 +1,4 @@
-import type { AbilityId, ObjectiveKind, Phase, Role, RunResult, Side } from "@auto-chaos/game-core";
+import type { AbilityId, HazardKind, Lane, ObjectiveKind, Phase, Role, RunResult, Side } from "@auto-chaos/game-core";
 import type { Environment, Look } from "@auto-chaos/shared";
 import { create } from "zustand";
 
@@ -10,6 +10,14 @@ export type Tier = "high" | "medium" | "low";
 export type Quality = "auto" | Tier;
 export type Tone = "good" | "bad" | "info";
 export type Toast = { id: number; text: string; points: number; tone: Tone };
+
+export type LaneMap = {
+  /** `ahead` is in metres. */
+  hazards: { id: number; kind: HazardKind; x: number; ahead: number }[];
+  drops: { id: number; x: number; ahead: number }[];
+  split: number | null;
+  markedUntil: number;
+};
 
 export type Hud = {
   score: number;
@@ -24,6 +32,9 @@ export type Hud = {
   pingCooldown: number;
   bounceCooldown: number;
   fork: { risky: Side; choice: Side | null; timeLeft: number } | null;
+  mark: Lane | null;
+  /** Only filled for the Navigator. */
+  map: LaneMap | null;
   /** Metres to the next split, or null when none is left. */
   nextSplit: number | null;
 };

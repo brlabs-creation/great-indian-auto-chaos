@@ -11,8 +11,9 @@ describe("who sees a message", () => {
   it("shows a refused power only to the Chaos Manager, and an empty ping only to the Navigator", () => {
     expect(who("ability_denied")).toEqual(["chaos_manager", "all"]);
     expect(who("ping_empty")).toEqual(["navigator", "all"]);
+    expect(who("bounce_early")).toEqual(["jelly_master", "all"]);
   });
   it("shows everything else to everyone", () => {
-    for (const type of ["ability_on", "ping", "major_hit", "perfect_bounce", "fork_entered"] as const) expect(who(type)).toEqual(seats);
+    for (const type of ["ability_on", "ping", "mark", "recharge", "major_hit", "perfect_bounce", "fork_entered"] as const) expect(who(type)).toEqual(seats);
   });
 });

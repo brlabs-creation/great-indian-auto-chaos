@@ -123,6 +123,11 @@ try {
   await pages[1].getByText(/ahead!|Road looks clear/).first().waitFor({ timeout: 4000 });
   // Powers that are not ready and empty pings are nobody else's business.
   for (const i of [0, 2, 3]) assert.equal(await pages[i].getByText("Road looks clear").count(), 0, `${SEATS[i].name} sees the Navigator's empty ping`);
+  // Only the Navigator has the lane map. What they mark is painted on everybody's road.
+  for (const [i, p] of pages.entries()) assert.equal(await p.getByRole("group", { name: "Road ahead" }).count(), i === 1 ? 1 : 0);
+  await pages[1].getByRole("button", { name: "Mark the left lane" }).tap();
+  await each(pages, (p) => p.getByText("Navigator marked the left lane").waitFor({ state: "attached", timeout: 4000 }));
+  say("the Navigator marks a lane from their own map and all four screens show it");
   await pages[2].getByRole("button", { name: "Bounce" }).tap();
   await shot(host, "playing");
   await shot(pages[2], "playing-phone");

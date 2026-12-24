@@ -8,7 +8,7 @@
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { ROLES, RULES, SeatMap, createCourse, createSim, neutralControls, openFork, sharesRoad, stepSim, toResult, type Course, type Role, type SimEvent, type SimState } from "../packages/game-core/src/index";
+import { ROLES, RULES, SeatMap, createCourse, createSim, laneToMark, neutralControls, openFork, sharesRoad, stepSim, toResult, type Course, type Role, type SimEvent, type SimState } from "../packages/game-core/src/index";
 
 // SET="jelly.drainPerS=9 score.perfectBounce=50" tries other numbers without editing the rules.
 for (const pair of (process.env.SET ?? "").split(" ").filter(Boolean)) {
@@ -29,10 +29,10 @@ const SKILL = {
 } satisfies Record<string, Skill>;
 type Level = keyof typeof SKILL;
 type Seat = Level | "idle";
-type Crew = { name: string; seats: Record<Role, Seat>; route?: "safe" | "risky"; ability?: "shield" | "turbo" | "magnet" };
+type Crew = { name: string; seats: Record<Role, Seat>; route?: "safe" | "risky"; ability?: "shield" | "turbo" | "magnet"; mashes?: boolean; ignoresMarks?: boolean };
 
 const all = (level: Seat): Record<Role, Seat> => ({ driver: level, navigator: level, jelly_master: level, chaos_manager: level });
-const CREWS: Crew[] = [
+const EVERY: Crew[] = [
   { name: "first-timers", seats: all("first") },
   { name: "regulars", seats: all("regular") },
   { name: "experts", seats: all("expert") },
@@ -40,6 +40,10 @@ const CREWS: Crew[] = [
   { name: "nobody plays", seats: all("idle") },
   ...ROLES.map((r) => ({ name: `regulars, ${r} idle`, seats: { ...all("regular"), [r]: "idle" } })),
   ...ROLES.map((r) => ({ name: `regulars, ${r} expert`, seats: { ...all("regular"), [r]: "expert" } })),
+  { name: "regulars, mashes bounce", seats: all("regular"), mashes: true },
+  { name: "first-timers, mashes bounce", seats: all("first"), mashes: true },
+  { name: "regulars, ignores the marks", seats: all("regular"), ignoresMarks: true },
+  { name: "first-timers, ignores the marks", seats: all("first"), ignoresMarks: true },
   { name: "regulars, always safe", seats: all("regular"), route: "safe" },
   { name: "regulars, always risky", seats: all("regular"), route: "risky" },
   { name: "first-timers, always safe", seats: all("first"), route: "safe" },
@@ -48,6 +52,9 @@ const CREWS: Crew[] = [
   { name: "regulars, only turbo", seats: all("regular"), ability: "turbo" },
   { name: "regulars, only magnet", seats: all("regular"), ability: "magnet" },
 ];
+
+// CREWS="first-timers|regulars" plays only the crews whose whole name matches.
+const CREWS = process.env.CREWS ? EVERY.filter((c) => new RegExp(`^(${process.env.CREWS})$`).test(c.name)) : EVERY;
 
 const LANES = [-RULES.road.laneOffset, 0, RULES.road.laneOffset];
 function random(seed: number) {
@@ -66,6 +73,7 @@ class Person {
   private lane = 0;
   private nextThought = 0;
   private seen = new Map<number, boolean>();
+  private read = new Map<number, boolean>();
   private bounced = new Set<number>();
   private lastFire = -9;
   private lastPing = -9;
@@ -78,14 +86,23 @@ class Person {
     return this.seen.get(id)!;
   }
 
+  /** The map draws every obstacle, so it is misread half as often as something on the road is overlooked. */
+  private reads(id: number) {
+    if (!this.read.has(id)) this.read.set(id, this.rnd() < 1 - (1 - this.skill.notices) / 2);
+    return this.read.get(id)!;
+  }
+
   act(role: Role, course: Course, st: SimState, then: Seen, tick: number): object | null {
     const ahead = (range: number) => course.hazards.filter((h) => h.s > then.s - 2 && h.s < then.s + range && st.hazards[h.id] === 0 && sharesRoad(st.branch, h.branch) && this.notices(h.id, st.pinged.includes(h.id)));
     if (role === "driver") {
       if (tick >= this.nextThought) {
         this.nextThought = tick + this.skill.think * (0.7 + this.rnd() * 0.6);
         let best = Infinity;
+        // A mark is about the next obstacle. Whatever is closer than that comes first.
+        const follows = st.mark !== null && !this.crew.ignoresMarks && !ahead(46).some((h) => h.kind !== "breaker" && h.kind !== "water" && h.s > then.s && h.s < st.markUntil - 2);
         for (const lane of LANES) {
           let cost = Math.abs(lane - then.x) * 0.35;
+          if (follows && lane !== st.mark! * RULES.road.laneOffset) cost += 2;
           for (const h of ahead(46)) if (Math.abs(h.x - lane) < h.halfWidth + RULES.auto.halfWidth + 0.1) cost += (h.major ? 12 : h.kind === "pothole" ? 6 : h.kind === "water" ? 2 : 0) * (20 / (12 + Math.max(0, h.s - then.s)));
           for (const d of course.drops) if (d.s > then.s && d.s < then.s + 28 && !st.drops[d.id] && !d.high && sharesRoad(st.branch, d.branch) && Math.abs(d.x - lane) < 1) cost -= 0.45;
           if (cost < best) [best, this.lane] = [cost, lane];
@@ -106,6 +123,13 @@ class Person {
         this.lastPing = st.elapsed;
         return { ping: true };
       }
+      // The lane map shows trouble well before the Driver would see it.
+      if (tick >= this.nextThought) {
+        this.nextThought = tick + this.skill.think * 3;
+        const right = st.mark === null ? laneToMark(course, st) : null;
+        const mark = right === null || this.reads(Math.round(st.s / 25)) ? right : ([-1, 0, 1] as const)[Math.floor(this.rnd() * 3)]!;
+        if (mark !== null) return { mark };
+      }
       return null;
     }
     if (role === "jelly_master") {
@@ -113,6 +137,7 @@ class Person {
       const reach = then.speed * (0.3 + (this.rnd() - 0.5) * this.skill.timing * 2) + 1.8;
       const bump = course.hazards.find((h) => !h.major && h.kind !== "water" && h.s > st.s && h.s < st.s + reach && !this.bounced.has(h.id) && sharesRoad(st.branch, h.branch) && Math.abs(h.x - st.x) < h.halfWidth + RULES.auto.halfWidth);
       let bounce = false;
+      if (this.crew.mashes) return { balance: Math.abs(lean) > 0.16 ? -Math.sign(lean) : 0, bounce: tick % 5 === 0 };
       if (bump && st.bounceCooldown === 0) {
         this.bounced.add(bump.id);
         bounce = this.notices(bump.id, st.pinged.includes(bump.id));
@@ -152,20 +177,21 @@ function play(crew: Crew, n: number): Row {
       const input = who.act(role, course, st, past[Math.max(0, tick - SKILL[crew.seats[role] as Level].delay)]!, tick);
       if (!input) continue;
       const key = JSON.stringify(input);
-      if (key !== last[role] || "ping" in input || "activate" in input) actions[role]++;
+      if (key !== last[role] || "ping" in input || "mark" in input || "activate" in input) actions[role]++;
       last[role] = key;
       seats.accept(controls, { playerId: "p", role, seq: tick, input } as never);
     }
     const before = st.stability;
     const events: SimEvent[] = stepSim(course, st, controls);
     let bumps = 0;
+    const early = events.filter((e) => e.type === "bounce_early").length * RULES.jelly.earlyBounce;
     for (const e of events) {
       if (e.points) from[e.type] = (from[e.type] ?? 0) + e.points;
       if (e.type === "major_hit") { const d = RULES.hits.majorStability * (e.braced ? RULES.hits.bracedFactor : 1); blame.major += d; bumps += d; }
       if (e.type === "minor_hit") { const d = RULES.hits.minorStability * (e.braced ? RULES.hits.bracedFactor : 1); blame.minor += d; bumps += d; }
       if (e.type === "splash") { blame.water += RULES.hits.waterStability; bumps += RULES.hits.waterStability; }
     }
-    blame.tilt += Math.max(0, before - st.stability - bumps);
+    blame.tilt += Math.max(0, before - st.stability - bumps - early);
   }
   const r = toResult(course, st);
   from.survive = Math.floor(r.durationMs / 1000) * RULES.score.survivePerSecond;
@@ -196,9 +222,10 @@ if (!isMainThread) {
   console.log(`rules ${RULES.version}, ${roads} roads for each crew, synthetic players`);
   console.table(Object.fromEntries(CREWS.map((c, i) => {
     const r = results[i]!;
-    return [c.name, { arrives: pct(r, "destination"), ejected: pct(r, "jelly_ejected"), seconds: Math.round(mean(r, (x) => x.time)), score: Math.round(mean(r, (x) => x.score)), "p10": at(r, 0.1), "p90": at(r, 0.9), jelly: Math.round(mean(r, (x) => x.stability)), major: +mean(r, (x) => x.major).toFixed(1), minor: +mean(r, (x) => x.minor).toFixed(1), "lost to tilt": Math.round(mean(r, (x) => x.blame.tilt!)), "to major": Math.round(mean(r, (x) => x.blame.major!)), "to minor": Math.round(mean(r, (x) => x.blame.minor!)) }];
+    return [c.name, { arrives: pct(r, "destination"), ejected: pct(r, "jelly_ejected"), seconds: Math.round(mean(r, (x) => x.time)), score: Math.round(mean(r, (x) => x.score)), median: at(r, 0.5), "p10": at(r, 0.1), "p90": at(r, 0.9), jelly: Math.round(mean(r, (x) => x.stability)), major: +mean(r, (x) => x.major).toFixed(1), minor: +mean(r, (x) => x.minor).toFixed(1), "lost to tilt": Math.round(mean(r, (x) => x.blame.tilt!)), "to major": Math.round(mean(r, (x) => x.blame.major!)), "to minor": Math.round(mean(r, (x) => x.blame.minor!)) }];
   })));
-  const reg = results[1]!;
+  const reg = results[CREWS.findIndex((c) => c.name === "regulars")];
+  if (!reg) process.exit(0);
   console.log("regulars: actions a minute", Object.fromEntries(ROLES.map((role) => [role, Math.round(mean(reg, (r) => (r.actions[role] * 60) / r.time))])));
   const kinds = [...new Set(reg.flatMap((r) => Object.keys(r.from)))];
   console.log("regulars: points from", Object.fromEntries(kinds.map((k) => [k, Math.round(mean(reg, (r) => r.from[k] ?? 0))])));

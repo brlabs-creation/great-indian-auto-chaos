@@ -37,13 +37,42 @@ describe("scoring", () => {
     const [cold, braced] = [hit(false), hit(true)];
     expect(cold.events.find((e) => e.type === "major_hit")?.braced).toBe(false);
     expect(braced.events.find((e) => e.type === "major_hit")).toMatchObject({ braced: true, points: S.majorHit });
-    expect(braced.st.stats.lowestStability - cold.st.stats.lowestStability).toBeGreaterThan(5);
+    expect(braced.st.stats.lowestStability - cold.st.stats.lowestStability).toBeGreaterThan(RULES.hits.majorStability * (1 - RULES.hits.bracedFactor) * 0.9);
   });
 
   it("pays for a perfect bounce", () => {
     const course = emptyCourse([{ kind: "breaker", major: false, halfWidth: 4.6, halfLength: 0.5 }]);
     const { events } = run(course, past(70), (c, st) => (c.bounce = st.s > 55));
-    expect(events.filter((e) => e.type === "perfect_bounce").map((e) => e.points)).toEqual([S.perfectBounce]);
+    expect(events.filter((e) => e.type === "perfect_bounce").map((e) => e.points)).toEqual([S.perfectBounce[0]]);
+  });
+
+  /** Breakers 40 m apart, and a Jelly Master who bounces over each of them except those in `miss`. */
+  const breakers = [60, 100, 140, 180, 220].map((s) => ({ s, kind: "breaker" as const, major: false, halfWidth: 4.6, halfLength: 0.5 }));
+  const bounceAll = (miss: number[] = []) => (c: Controls, st: SimState) => (c.bounce = breakers.some(({ s }) => !miss.includes(s) && s - st.s < 5 && s - st.s > 0) && st.bounceCooldown === 0);
+
+  it("pays more for perfect bounces in a row, up to a limit", () => {
+    const { events } = run(emptyCourse(breakers), past(230), bounceAll());
+    expect(events.filter((e) => e.type === "perfect_bounce").map((e) => [e.streak, e.points])).toEqual([[1, 25], [2, 50], [3, 75], [4, 75], [5, 75]]);
+  });
+
+  it("starts the row again after a bump, or after pressing too early", () => {
+    const missed = run(emptyCourse(breakers), past(230), bounceAll([140]));
+    expect(missed.events.filter((e) => e.type === "perfect_bounce").map((e) => e.streak)).toEqual([1, 2, 1, 2]);
+    const hasty = run(emptyCourse(breakers), past(190), (c, st) => {
+      bounceAll()(c, st);
+      if (st.s > 104 && st.s < 105) c.bounce = true;
+    });
+    expect(hasty.types).toContain("bounce_early");
+    expect(hasty.events.filter((e) => e.type === "perfect_bounce").map((e) => e.streak)).toEqual([1, 2, 1, 2]);
+  });
+
+  it("charges a little jelly for hammering bounce, but forgives a double-tap", () => {
+    const press = (ticks: number[]) => run(emptyCourse(), past(40), (c, st) => (c.bounce = ticks.includes(st.tick)));
+    const twice = press([60, 64]);
+    expect(twice.types).toEqual(["bounce"]);
+    const hammered = press([60, 66, 72, 78, 84]);
+    expect(hammered.types.filter((t) => t === "bounce_early")).toHaveLength(3);
+    expect(hammered.st.stats.lowestStability).toBeLessThan(twice.st.stats.lowestStability - RULES.jelly.earlyBounce);
   });
 
   it("collects each drop once, and floating drops only while bouncing", () => {
@@ -141,6 +170,27 @@ describe("chaos manager", () => {
   });
 });
 
+describe("jelly drops recharge powers", () => {
+  const drops = (n: number) => ({ ...emptyCourse(), drops: Array.from({ length: n }, (_, id) => ({ id, s: 90 + id, x: 0, branch: 0 as const, high: false })) });
+  const fire = (c: Controls, st: SimState) => {
+    if (st.tick === 30) Object.assign(c, { select: "turbo", activate: true });
+    if (st.tick === 60) Object.assign(c, { select: "magnet", activate: true });
+  };
+
+  it("gives back the power used longest ago, then the next", () => {
+    const { st, events } = run(drops(50), past(145), fire);
+    expect(events.filter((e) => e.type === "recharge").map((e) => e.ability)).toEqual(["turbo", "magnet"]);
+    expect(st.abilities.turbo.charges).toBe(RULES.abilities.turbo.charges);
+  });
+
+  it("needs all the drops, and never goes above a full set", () => {
+    expect(run(drops(24), past(130), fire).types).not.toContain("recharge");
+    const { st, types } = run(drops(30), past(130));
+    expect(types).not.toContain("recharge");
+    expect(st.abilities.shield.charges).toBe(RULES.abilities.shield.charges);
+  });
+});
+
 describe("navigator", () => {
   const source = createCourse("forks");
   const course = { ...source, hazards: [], drops: [], curvature: new Float32Array(source.curvature.length) };
@@ -159,6 +209,27 @@ describe("navigator", () => {
     const done = run(course, past(fork.end + 5), choose);
     expect(done.st.branch).toBe(0);
     expect(done.events.find((e) => e.type === "risky_complete")?.points).toBe(S.riskyShortcut);
+  });
+
+  it("pays for a safe road only when somebody chose it", () => {
+    const safe = fork.risky === "left" ? "right" : "left";
+    const chosen = run(course, past(fork.end + 5), (c) => (c.routeChoice = safe));
+    expect(chosen.events.find((e) => e.type === "safe_complete")?.points).toBe(S.safeRoad);
+    expect(run(course, past(fork.end + 5)).types).not.toContain("safe_complete");
+  });
+
+  it("marks one lane for everybody, until the auto has passed it", () => {
+    const mark = (lane: -1 | 0 | 1, at: number) => (c: Controls, st: SimState) => (c.mark = st.tick === at ? lane : null);
+    const marked = run(emptyCourse([{ s: 80, x: 0 }]), past(60), mark(1, 90));
+    expect(marked.events.filter((e) => e.type === "mark").map((e) => e.lane)).toEqual([1]);
+    expect(marked.st.mark).toBe(1);
+    expect(marked.st.score).toBe(marked.st.surviveSeconds * S.survivePerSecond);
+    expect(marked.st.markUntil).toBe(80);
+    expect(run(emptyCourse([{ s: 80, x: 0 }]), past(81), mark(1, 90)).st.mark).toBeNull();
+    expect(run(emptyCourse(), past(60 + RULES.navigator.markMetres), mark(1, 90)).st.mark).toBeNull();
+    // Flicking between lanes would only confuse the Driver.
+    const flicking = run(emptyCourse(), past(60), (c, st) => (c.mark = st.tick % 2 ? 1 : -1));
+    expect(flicking.types.filter((t) => t === "mark").length).toBeLessThanOrEqual(flicking.st.elapsed / RULES.navigator.markCooldownS + 1);
   });
 
   it("ignores a choice made after the deadline", () => {

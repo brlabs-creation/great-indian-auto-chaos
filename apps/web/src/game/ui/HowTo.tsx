@@ -21,15 +21,15 @@ const LESSON: Record<Role, { tip: string; moves: Move[] }> = {
     ],
   },
   navigator: {
-    tip: "Ping trouble early: the crew holds on and a hit hurts less. At a split, the risky side pays more.",
+    tip: "Your map shows trouble the others cannot see yet. Mark the clear lane for everyone. A ping makes the next hit hurt less. Risky roads pay twice as much as safe ones.",
     moves: [
-      { action: "route_left", label: "Go left", key: "←", tilt: -18 },
+      { action: "mark_middle", label: "Mark lane", key: "2" },
       { action: "route_right", label: "Go right", key: "→", tilt: 18 },
       { action: "ping", label: "Ping", key: "↑" },
     ],
   },
   jelly_master: {
-    tip: "Push the opposite way to the wobble. Bounce just before a bump for extra points.",
+    tip: "Push the opposite way to the wobble. Bounce just before a bump, and again at the next one: a row pays more. Hammering the button costs jelly.",
     moves: [
       { action: "balance_left", label: "Lean left", key: "←", tilt: -18 },
       { action: "balance_right", label: "Lean right", key: "→", tilt: 18 },
@@ -37,7 +37,7 @@ const LESSON: Record<Role, { tip: string; moves: Move[] }> = {
     ],
   },
   chaos_manager: {
-    tip: "Shield stops one crash. Turbo is fast and bumpy. Magnet pulls in jelly drops.",
+    tip: "Shield stops one crash. Turbo is fast and bumpy. Magnet pulls in jelly drops. Every 25 drops charge one power again.",
     moves: [
       { action: "shield", label: "Shield", key: "1" },
       { action: "magnet", label: "Magnet", key: "3" },

@@ -60,3 +60,5 @@ Deviations from the PRD, Tech Stack and Mega Prompt 1, and why.
 | 39 | A manual quality choice pins how much is drawn. "Best looking" pins the sharpness too. The lighter choices still adapt sharpness. | People who choose them want a smooth game. |
 | 40 | The menu does not wait for the 3D scene. A laptop builds the scene when it has time, a phone from the first touch. | Someone who only looks at the menu pays no data or battery for 3D. If you start early, a bar shows the parts that have really arrived. |
 | 41 | "I am ready" waits for the 3D scene. | Nobody should be put on the road before they can see it. |
+| 42 | Rules `slice-3`: rows of perfect bounces, a price for hammering bounce, the Navigator's lane map and marks, a safe-road bonus, drops that recharge powers, an easier first quarter. | Four jobs that matter. Numbers and trade-offs in `docs/audits/2-gameplay.md`. |
+| 43 | The lane map is drawn from the road every browser already has. | The browser needs the road to react at once. A modified browser could show the map in another seat, which is accepted. |

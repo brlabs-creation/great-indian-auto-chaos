@@ -1,4 +1,4 @@
-import { PhaseMachine, ROLES, RULES, objectiveProgress, openFork, type Role, type SimEvent } from "@auto-chaos/game-core";
+import { PhaseMachine, ROLES, RULES, objectiveProgress, openFork, type Branch, type Course, type Role, type SimEvent, type SimState } from "@auto-chaos/game-core";
 import { audio } from "./audio/engine";
 import { NET, type CrewState } from "@auto-chaos/shared";
 import { ControlPad, actionForKey } from "./controls";
@@ -7,7 +7,7 @@ import { online } from "./online/client";
 import { me, serverNow, useOnline } from "./online/store";
 import { LocalSession } from "./session/localSession";
 import type { GameSession } from "./session/session";
-import { useGame, type Fault, type Hud, type Quality, type SeatMode, type Tier } from "./store";
+import { useGame, type Fault, type Hud, type LaneMap, type Quality, type SeatMode, type Tier } from "./store";
 
 const COUNTDOWN_S = 3;
 const HUD_INTERVAL_S = 0.1;
@@ -22,6 +22,24 @@ const rolesFor = (mode: SeatMode): readonly Role[] => (mode === "all" ? ROLES : 
 const STEPS = ["code", "auto", "jellies", "hazards", "roadside", "graphics", "first frame"] as const;
 export type LoadStep = (typeof STEPS)[number];
 const QUALITIES: readonly Quality[] = ["auto", "high", "medium", "low"];
+
+/** How far the Navigator's lane map looks ahead. The others can hardly make out an obstacle beyond 80 metres. */
+export const MAP_REACH = 170;
+
+/** What the Navigator's lane map shows. It is drawn from the road every player already has, so it is a hint, not a secret. */
+function laneMap(course: Course, st: Readonly<SimState>): LaneMap {
+  const fork = course.forks[st.forkIndex];
+  const chosen = st.branch !== 0 ? st.branch : st.routeChoice === "left" ? -1 : st.routeChoice === "right" ? 1 : 0;
+  // Nothing is shown past a split until the road is chosen.
+  const end = fork && st.branch === 0 && chosen === 0 ? Math.min(st.s + MAP_REACH, fork.start) : st.s + MAP_REACH;
+  const near = (i: { s: number; branch: Branch }) => i.s > st.s + 4 && i.s < end && (i.branch === 0 || i.branch === chosen);
+  return {
+    hazards: course.hazards.filter((h) => near(h) && st.hazards[h.id] === 0).map((h) => ({ id: h.id, kind: h.kind, x: h.x, ahead: h.s - st.s })),
+    drops: course.drops.filter((d) => near(d) && !d.high && !st.drops[d.id]).map((d) => ({ id: d.id, x: d.x, ahead: d.s - st.s })),
+    split: fork && st.branch === 0 && fork.start < st.s + MAP_REACH ? fork.start - st.s : null,
+    markedUntil: st.mark === null ? 0 : st.markUntil - st.s,
+  };
+}
 
 const newSeed = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
 
@@ -302,7 +320,7 @@ class Director {
     if (!info) return;
     const id = this.toastId++;
     useGame.setState((s) => ({
-      toasts: [...s.toasts.slice(-2), { id, text: info.text, points: e.points, tone: info.tone }],
+      ...(info.silent ? {} : { toasts: [...s.toasts.slice(-2), { id, text: info.text, points: e.points, tone: info.tone }] }),
       announcement: info.say ? info.text : s.announcement,
     }));
     setTimeout(() => useGame.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), TOAST_MS);
@@ -336,6 +354,8 @@ class Director {
       pingCooldown: st.pingCooldown,
       bounceCooldown: st.bounceCooldown,
       fork: fork ? { risky: fork.risky, choice: st.routeChoice, timeLeft: (fork.start - st.s) / Math.max(st.speed, 1) } : null,
+      mark: st.mark,
+      map: useGame.getState().mode === "navigator" ? laneMap(course, st) : null,
       nextSplit: next ? Math.ceil((next.start - st.s) / 10) * 10 : null,
     };
   }

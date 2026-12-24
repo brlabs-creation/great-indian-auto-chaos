@@ -1,3 +1,4 @@
+import { RULES } from "@auto-chaos/game-core";
 import { describe, expect, it } from "vitest";
 import { compare, validate, type Challenge } from "../src/challenge";
 import { parseEvent } from "../src/analytics";
@@ -5,8 +6,8 @@ import { isRude } from "../src/moderation";
 import { seal, signRequest, unseal, verifyRequest } from "../src/signing";
 
 const NOW = 1_800_000_000_000;
-const challenge: Challenge = { id: "a".repeat(22), crewName: "Chai Crew", score: 5000, durationMs: 60000, endReason: "destination", mapId: "highway-fields", rulesetVersion: "slice-2", seed: "ROAD01", maxAutopilotSeconds: 15, status: "claimed", createdAt: NOW - 1000, expiresAt: NOW + 1000 };
-const rival = { matchId: "rival", mapId: "highway-fields", rulesetVersion: "slice-2", seed: "ROAD01", startedAt: NOW, score: 5001 };
+const challenge: Challenge = { id: "a".repeat(22), crewName: "Chai Crew", score: 5000, durationMs: 60000, endReason: "destination", mapId: "highway-fields", rulesetVersion: RULES.version, seed: "ROAD01", maxAutopilotSeconds: 15, status: "claimed", createdAt: NOW - 1000, expiresAt: NOW + 1000 };
+const rival = { matchId: "rival", mapId: "highway-fields", rulesetVersion: RULES.version, seed: "ROAD01", startedAt: NOW, score: 5001 };
 const judge = (c: Partial<Challenge>, r: Partial<typeof rival>, v: "valid" | "assisted" = "valid") => compare({ ...challenge, ...c }, { ...rival, ...r }, v, "source");
 
 describe("comparing a rival run", () => {

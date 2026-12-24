@@ -1,10 +1,26 @@
 import type { Course } from "./course";
 import { openFork, sharesRoad } from "./sim";
 import { RULES } from "./rules";
-import type { Role, RoleInputs, SimState } from "./types";
+import type { Branch, Lane, Role, RoleInputs, SimState } from "./types";
 
 const LANES = [-RULES.road.laneOffset, 0, RULES.road.laneOffset];
 const COST = { barrier: 12, traffic: 12, pothole: 5, water: 2, breaker: 0 } as const;
+
+/** The best lane to mark right now: clear of the next obstacle, and the one with more jelly drops when two are clear. Null when nothing is coming. */
+export function laneToMark(course: Course, st: Pick<SimState, "s" | "branch" | "drops">): Lane | null {
+  const { markFrom, markMetres } = RULES.navigator;
+  const next = course.hazards.find((h) => h.kind !== "water" && h.s > st.s + markFrom && h.s < st.s + markMetres && sharesRoad(st.branch, h.branch));
+  if (!next || next.kind === "breaker") return null;
+  const near = <T extends { s: number; branch: Branch }>(items: T[], reach: number) => items.filter((i) => Math.abs(i.s - next.s) < reach && sharesRoad(st.branch, i.branch));
+  const row = near(course.hazards, 2);
+  const drops = near(course.drops, 12).filter((d) => !st.drops[d.id]);
+  const score = (lane: Lane) => {
+    const x = lane * RULES.road.laneOffset;
+    const trouble = row.reduce((sum, h) => sum + (Math.abs(h.x - x) < h.halfWidth + RULES.auto.halfWidth ? COST[h.kind] : 0), 0);
+    return trouble - drops.filter((d) => Math.abs(d.x - x) < 1).length * 0.2;
+  };
+  return ([0, -1, 1] as const).reduce((best, lane) => (score(lane) < score(best) ? lane : best));
+}
 
 /**
  * Drives any seat nobody is sitting in. It only reads the state a player can see and only sends
@@ -13,6 +29,7 @@ const COST = { barrier: 12, traffic: 12, pothole: 5, water: 2, breaker: 0 } as c
 export class Autopilot {
   private lane = 0;
   private lastPing = -10;
+  private lastMark = -10;
   private lastAbility = -10;
 
   think<R extends Role>(role: R, course: Course, st: SimState): RoleInputs[R] | null {
@@ -38,6 +55,8 @@ export class Autopilot {
     let bestCost = Infinity;
     for (const lane of LANES) {
       let cost = Math.abs(lane - st.x) * 0.35 + (lane === this.lane ? 0 : 0.6);
+      // It trusts a person's mark, but not against what it sees itself.
+      if (st.mark !== null && lane !== st.mark * RULES.road.laneOffset) cost += 2;
       for (const h of hazards) {
         if (Math.abs(h.x - lane) < h.halfWidth + RULES.auto.halfWidth + 0.15) cost += (COST[h.kind] * 20) / (12 + h.s - st.s);
       }
@@ -61,6 +80,13 @@ export class Autopilot {
     if (st.elapsed - this.lastPing > 5 && this.ahead(course, st, 60).some((h) => h.major && !st.pinged.includes(h.id))) {
       this.lastPing = st.elapsed;
       return { ping: true };
+    }
+    if (st.mark === null && st.elapsed - this.lastMark > 4) {
+      const mark = laneToMark(course, st);
+      if (mark !== null) {
+        this.lastMark = st.elapsed;
+        return { mark };
+      }
     }
     return null;
   }

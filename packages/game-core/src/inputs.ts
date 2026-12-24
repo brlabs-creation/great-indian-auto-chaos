@@ -1,4 +1,4 @@
-import { ABILITIES, ROLES, type AbilityId, type Role, type RoleInputs, type Side } from "./types";
+import { ABILITIES, ROLES, type AbilityId, type Lane, type Role, type RoleInputs, type Side } from "./types";
 
 /** One message from one player, with the sender filled in by whoever received it. */
 export type InputEnvelope<R extends Role = Role> = {
@@ -17,6 +17,7 @@ export type Controls = {
   balance: number;
   routeChoice: Side | null;
   ping: boolean;
+  mark: Lane | null;
   bounce: boolean;
   select: AbilityId | null;
   activate: boolean;
@@ -28,6 +29,7 @@ export const neutralControls = (): Controls => ({
   balance: 0,
   routeChoice: null,
   ping: false,
+  mark: null,
   bounce: false,
   select: null,
   activate: false,
@@ -39,7 +41,7 @@ const isFlag = (v: unknown): v is boolean => typeof v === "boolean";
 
 const FIELDS: { [R in Role]: { [K in keyof Required<RoleInputs[R]>]: (v: unknown) => boolean } } = {
   driver: { steer: isAxis, brake: isFlag },
-  navigator: { routeChoice: (v) => v === "left" || v === "right", ping: isFlag },
+  navigator: { routeChoice: (v) => v === "left" || v === "right", ping: isFlag, mark: (v) => v === -1 || v === 0 || v === 1 },
   jelly_master: { balance: isAxis, bounce: isFlag },
   chaos_manager: { abilityId: (v) => ABILITIES.includes(v as AbilityId), activate: isFlag },
 };
@@ -66,6 +68,7 @@ export function applyRoleInput(c: Controls, role: Role, input: RoleInputs[Role])
     case "navigator":
       if (i.routeChoice) c.routeChoice = i.routeChoice;
       if (i.ping) c.ping = true;
+      if (i.mark !== undefined) c.mark = i.mark;
       break;
     case "jelly_master":
       if (i.balance !== undefined) c.balance = i.balance;
@@ -81,6 +84,7 @@ export function applyRoleInput(c: Controls, role: Role, input: RoleInputs[Role])
 export function clearOneShots(c: Controls): void {
   c.routeChoice = null;
   c.ping = false;
+  c.mark = null;
   c.bounce = false;
   c.select = null;
   c.activate = false;

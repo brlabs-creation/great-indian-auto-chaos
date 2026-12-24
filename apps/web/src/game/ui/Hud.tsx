@@ -36,12 +36,12 @@ function RoutePrompt({ fork, mine }: { fork: NonNullable<HudState["fork"]>; mine
           {risky ? "Risky" : "Safe"}
           {side === "right" ? " →" : ""}
         </span>
-        <span className="block text-xs font-semibold">{risky ? "+150 and more trouble" : "Quiet road, few drops"}</span>
+        <span className="block text-xs font-semibold">{risky ? "+150, more trouble" : "+75, quiet road"}</span>
       </div>
     );
   };
   return (
-    <div className="anim-pop absolute top-[max(12px,env(safe-area-inset-top))] left-1/2 w-[min(23rem,42vw)] -translate-x-1/2 portrait:top-38 portrait:w-[min(23rem,92vw)]">
+    <div className="anim-pop absolute top-[max(12px,env(safe-area-inset-top))] left-1/2 w-[min(23rem,42vw)] max-[740px]:landscape:w-[31vw] -translate-x-1/2 portrait:top-38 portrait:w-[min(23rem,92vw)]">
       <div className="flex gap-2">
         {sign("left")}
         {sign("right")}
@@ -58,11 +58,11 @@ const Corner = memo(function Corner({ muted, online }: { muted: boolean; online:
     <div className="pointer-events-auto flex gap-2 portrait:flex-col portrait:gap-3">
       <button type="button" className="btn px-3! text-sm!" aria-pressed={muted} onClick={() => director.set({ muted: !muted })}>
         {muted ? <VolumeX aria-hidden="true" className="size-5" /> : <Volume2 aria-hidden="true" className="size-5" />}
-        {muted ? "Muted" : "Sound"}
+        <span className="max-[740px]:landscape:sr-only">{muted ? "Muted" : "Sound"}</span>
       </button>
       <button type="button" className="btn px-3! text-sm!" onClick={() => director.togglePause()}>
         {online ? <Menu aria-hidden="true" className="size-5" /> : <Pause aria-hidden="true" className="size-5" />}
-        {online ? "Menu" : "Pause"}
+        <span className="max-[740px]:landscape:sr-only">{online ? "Menu" : "Pause"}</span>
       </button>
     </div>
   );

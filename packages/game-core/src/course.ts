@@ -124,7 +124,7 @@ export function createCourse(seed: string): Course {
     lastOpen = Math.min(2, Math.max(0, lastOpen + rng.int(3) - 1));
     const open = lanes.splice(lastOpen, 1)[0]!;
     const kinds: HazardKind[] =
-      level < 0.12 ? ["pothole", "water"] : level < 0.3 ? ["pothole", "water", "barrier"] : ["pothole", "barrier", "barrier", "water", "traffic"];
+      level < 0.12 ? ["pothole", "water"] : level < RULES.gentleStart.share ? ["pothole", "water", "pothole", "water", "barrier"] : level < 0.3 ? ["pothole", "water", "barrier"] : ["pothole", "barrier", "barrier", "water", "traffic"];
     const blocked = level > 0.3 && rng.next() < 0.25 + level * 0.4 ? 2 : 1;
     let trafficUsed = false;
     for (let i = 0; i < blocked; i++) {
@@ -147,7 +147,7 @@ export function createCourse(seed: string): Course {
   };
 
   const inFork = (s: number) => forks.find((f) => s > f.start - 28 && s < f.end + 12);
-  const spacingAt = (s: number) => 35 - 12 * (s / length);
+  const spacingAt = (s: number) => (35 - 12 * (s / length)) * (s < length * RULES.gentleStart.share ? RULES.gentleStart.spacing : 1);
 
   addDrops(38, 0, 0, 5);
   let s = 85;
@@ -166,7 +166,7 @@ export function createCourse(seed: string): Course {
   let vehicles = hazards.filter((h) => h.kind === "traffic").length;
   for (const h of hazards) {
     if (vehicles >= 3) break;
-    if (h.x === 0 || h.s < length * 0.15 || h.kind === "traffic" || !trafficFits(h.s, h.x)) continue;
+    if (h.x === 0 || h.s < length * RULES.gentleStart.share || h.kind === "traffic" || !trafficFits(h.s, h.x)) continue;
     makeTraffic(h);
     vehicles++;
   }

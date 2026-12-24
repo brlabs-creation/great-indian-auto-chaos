@@ -8,10 +8,13 @@ export type Side = "left" | "right";
 /** -1 = left branch, 1 = right branch, 0 = the main road. */
 export type Branch = -1 | 0 | 1;
 
+/** Left, middle or right third of the road. */
+export type Lane = -1 | 0 | 1;
+
 /** What each role may send. No field appears in two roles, so two players can never fight over one value. */
 export type RoleInputs = {
   driver: { steer?: number; brake?: boolean };
-  navigator: { routeChoice?: Side; ping?: boolean };
+  navigator: { routeChoice?: Side; ping?: boolean; mark?: Lane };
   jelly_master: { balance?: number; bounce?: boolean };
   chaos_manager: { abilityId?: AbilityId; activate?: boolean };
 };
@@ -53,12 +56,16 @@ export type SimEventType =
   | "shield_block"
   | "avoid_major"
   | "bounce"
+  | "bounce_early"
   | "ping"
   | "ping_empty"
+  | "mark"
   | "fork_open"
   | "route_chosen"
   | "fork_entered"
   | "risky_complete"
+  | "safe_complete"
+  | "recharge"
   | "ability_on"
   | "ability_off"
   | "ability_denied"
@@ -81,9 +88,13 @@ export type SimEvent = {
   reason?: EndReason;
   /** The Navigator had called this hazard out, so the hit did less damage. */
   braced?: boolean;
+  /** Which perfect bounce in a row this was, starting at 1. */
+  streak?: number;
+  lane?: Lane;
 };
 
-export type AbilityState = { charges: number; cooldown: number; active: number };
+/** `used` is the tick it was last fired, or 0. */
+export type AbilityState = { charges: number; cooldown: number; active: number; used: number };
 
 export type RunStats = {
   drops: number;
@@ -115,12 +126,18 @@ export type SimState = {
   stability: number;
   air: number;
   bounceCooldown: number;
+  /** Perfect bounces in a row. */
+  streak: number;
   hitCooldown: number;
   slip: number;
   branch: Branch;
   forkIndex: number;
   routeChoice: Side | null;
   pingCooldown: number;
+  /** The lane the Navigator marked for everybody, until the auto has driven to `markUntil`. */
+  mark: Lane | null;
+  markUntil: number;
+  markCooldown: number;
   abilities: Record<AbilityId, AbilityState>;
   selectedAbility: AbilityId;
   hazards: HazardStatus[];
